@@ -60,6 +60,28 @@ Then enable HTTPS: `sudo certbot --nginx -d trading.yourdomain.com`.
 
 ---
 
+## cPanel + MySQL Deployment (Cloud Shared Hosting)
+
+1. In **cPanel → MySQL Databases**, create a database and user, and grant **All Privileges**.
+2. SSH into your server and clone the repo:
+   ```bash
+   git clone https://github.com/buildwithmrinmoy/Supermindlkf.git
+   cd Supermindlkf/CyptoApplication
+   ```
+3. Copy `.env.example` to `.env` and configure:
+   - `DATABASE_URL=mysql+aiomysql://DB_USER:DB_PASS@localhost:3306/DB_NAME` *(URL-encode special characters in `DB_PASS`)*
+   - `REDIS_ALLOW_MEMORY_FALLBACK=true`
+   - `SESSION_COOKIE_SECURE=false` *(change to `true` once SSL/HTTPS is enabled on your domain)*
+   - Generate strong `JWT_SECRET_KEY` and `ENCRYPTION_MASTER_KEY` values.
+4. **Option A — Setup Python App (Passenger WSGI):**
+   - Set Application Root to `Supermindlkf/CyptoApplication`, Startup File to `passenger_wsgi.py`, Entry Point to `application`.
+   - Click **Run Pip Install** on `requirements.txt` and restart the app.
+   - *(Note: Passenger serves HTTP/API routes; it does not support WebSockets `/ws` and may stop idle background scheduler workers.)*
+5. **Option B — Persistent `uvicorn` (if your host allows background processes):**
+   - Run `uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1` inside a virtualenv and proxy requests to it via `.htaccess`.
+
+---
+
 ## Running Tests
 ```bash
 pytest -v
