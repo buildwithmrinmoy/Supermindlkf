@@ -39,7 +39,12 @@ async def get_dashboard_summary(
     if not accts:
         raise HTTPException(status_code=404, detail="No accounts found")
 
-    active_acct = next((a for a in accts if a.id == account_id), accts[0])
+    if account_id is not None:
+        active_acct = next((a for a in accts if a.id == account_id), None)
+        if not active_acct:
+            raise HTTPException(status_code=404, detail="Account not found")
+    else:
+        active_acct = accts[0]
     cfg = active_acct.bot_config
     rt = active_acct.runtime_state
     symbol = cfg.symbol if cfg else "BTCUSDT"

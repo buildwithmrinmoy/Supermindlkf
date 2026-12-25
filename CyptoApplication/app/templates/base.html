@@ -37,7 +37,7 @@
         <nav class="kite-nav">
           <a href="/" class="kite-nav-link {{ 'active' if active_tab == 'dashboard' else '' }}">Dashboard</a>
           <a href="/analytics" class="kite-nav-link {{ 'active' if active_tab == 'analytics' else '' }}">Console Analytics</a>
-          <a href="/accounts" class="kite-nav-link {{ 'active' if active_tab == 'accounts' else '' }}">Accounts</a>
+          <a href="/accounts" class="kite-nav-link {{ 'active' if active_tab == 'accounts' else '' }}">My Account</a>
           <a href="/strategy" class="kite-nav-link {{ 'active' if active_tab == 'strategy' else '' }}">Strategy Bot</a>
           <a href="/positions" class="kite-nav-link {{ 'active' if active_tab == 'positions' else '' }}">Positions</a>
           <a href="/history" class="kite-nav-link {{ 'active' if active_tab == 'history' else '' }}">Trade History</a>
@@ -48,24 +48,18 @@
         <span id="navModePill" class="pill pill-neutral num">DRY-RUN · IDLE</span>
 
         <div class="account-switcher">
-          <button id="accountTrigger" type="button" class="account-trigger">
-            <span id="navAvatarCode" class="kite-avatar">A1</span>
+          <a href="/accounts" class="account-trigger" style="text-decoration:none;">
+            <span id="navAvatarCode" class="kite-avatar">U1</span>
             <div style="text-align:left;">
               <div id="navActiveLabel" style="font-weight:600; font-size:12px;">Loading...</div>
               <div id="navActiveKey" style="font-size:10px; color:#9B9B9B;" class="num">--</div>
             </div>
-            <span style="color:#9B9B9B; font-size:10px;">▼</span>
-          </button>
-          <div id="accountDropdown" class="account-dropdown">
-            <div style="padding:6px 8px; font-size:11px; font-weight:600; color:#666666; border-bottom:1px solid #EEEEEE; margin-bottom:4px;">
-              Switch Trading Account (12–20 Accounts)
-            </div>
-            <div id="accountDropdownList"></div>
-          </div>
+          </a>
         </div>
 
         <button type="button" class="btn btn-outline btn-sm" onclick="NiyamPortal.toggleAssistant()">Status Desk</button>
         <button type="button" class="btn btn-outline btn-sm" onclick="NiyamPortal.lockNow()" title="Lock 4-Digit PIN">Lock PIN</button>
+        <button type="button" class="btn btn-outline btn-sm" onclick="NiyamPortal.logoutNow()" title="Sign out">Logout</button>
       </div>
     </div>
   </header>
@@ -85,12 +79,19 @@
           <span>Niyam Feed</span>
           <span class="text-green" style="font-weight:600;">Redis Cached</span>
         </div>
-        <div id="mwFleetStatus" class="num" style="color:#9B9B9B;">0 / 0 bots active</div>
+        <div id="mwFleetStatus" class="num" style="color:#9B9B9B;">Bot: IDLE</div>
       </div>
     </aside>
 
     <!-- Main Right Workspace -->
     <main class="kite-workspace">
+      <div id="ipWhitelistBanner" style="display:none; background:#FDEEEA; color:#EB5B3C; border:1px solid #F7CFC4; border-radius:3px; padding:10px 14px; margin-bottom:14px; font-size:12px; align-items:center; justify-content:space-between; gap:12px;">
+        <span>IP not whitelisted on Niyam Exchange. Copy the server IP from Settings and add it to your API panel.</span>
+        <div style="display:flex; align-items:center; gap:8px; flex-shrink:0;">
+          <a href="/accounts" style="color:#EB5B3C; font-weight:600; text-decoration:underline; font-size:12px;">Open Settings</a>
+          <button type="button" onclick="NiyamPortal.hideIpWhitelistBanner()" style="background:none; border:none; color:#EB5B3C; cursor:pointer; font-size:14px; line-height:1; padding:0 4px;" aria-label="Dismiss">&times;</button>
+        </div>
+      </div>
       {% block content %}{% endblock %}
     </main>
   </div>

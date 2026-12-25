@@ -16,6 +16,8 @@ def client():
         os.environ["BOT_SCHEDULER_ENABLED"] = "false"
         os.environ["SESSION_COOKIE_SECURE"] = "false"
         os.environ["JWT_SECRET_KEY"] = "test-jwt-secret-key-at-least-32-bytes"
+        os.environ["NIYAM_API_KEY"] = "test_niyam_key_12345678"
+        os.environ["NIYAM_API_SECRET"] = "test_niyam_secret_12345678"
 
         # Clear cached settings before importing app
         from app.config import get_settings
@@ -47,14 +49,22 @@ def test_full_auth_pin_multi_account_analytics_and_cycle(client: TestClient):
     assert res_pin.status_code == 200
     assert res_pin.json()["status"] == "unlocked"
 
-    # 5. Seed 12-account fleet & verify multi-account listing
-    res_seed = client.post("/api/accounts/seed-sandbox?target_total=12")
-    assert res_seed.status_code == 200
+    # 5. Each user has strictly 1 trading account; creating a 2nd is blocked
     res_accts = client.get("/api/accounts")
     assert res_accts.status_code == 200
     accts = res_accts.json()["accounts"]
-    assert len(accts) == 12
+    assert len(accts) == 1
     acct1_id = accts[0]["id"]
+
+    res_second = client.post(
+        "/api/accounts",
+        json={
+            "label": "Extra Account",
+            "api_key": "nk_extra_12345678",
+            "api_secret": "ns_extra_12345678",
+        },
+    )
+    assert res_second.status_code == 400
 
     # 6. Fetch Dashboard Summary & Analytics Bar Graph data
     res_dash = client.get(f"/api/dashboard/summary?account_id={acct1_id}")
@@ -64,10 +74,8 @@ def test_full_auth_pin_multi_account_analytics_and_cycle(client: TestClient):
     res_anl = client.get("/api/analytics/overview?account_id=all&period=30D")
     assert res_anl.status_code == 200
     anl = res_anl.json()
-    assert len(anl["account_comparison_bars"]) == 12
-    assert len(anl["daily_pnl_bars"]) >= 1
-    assert len(anl["decision_distribution"]) >= 1
-    assert anl["kpis"]["total_trades"] > 0
+    assert len(anl["account_comparison_bars"]) == 1
+    assert "kpis" in anl
 
     # 7. Run 1 Pipeline Cycle & Manual Dry-Run Order + Close
     res_run = client.post(f"/api/bot/{acct1_id}/run-once")
@@ -113,3 +121,116 @@ def test_full_auth_pin_multi_account_analytics_and_cycle(client: TestClient):
         "/static/js/charts_analytics.js",
     ):
         assert client.get(static_path).status_code == 200
+
+    # 10. Self-registration creates an isolated user with 0 accounts until they add their own keys
+    client.post("/api/auth/logout")
+    res_reg = client.post(
+        "/api/auth/register",
+        json={
+            "email": "newtrader@example.com",
+            "mobile": "9111111111",
+            "password": "StrongPassword!1",
+            "pin": "4321",
+        },
+    )
+    assert res_reg.status_code == 201
+    reg_accts = client.get("/api/accounts").json()["accounts"]
+    assert len(reg_accts) == 0
+    assert client.get(f"/api/dashboard/summary?account_id={acct1_id}").status_code == 404
+
+    # New user adds their own 1 trading account
+    res_create = client.post(
+        "/api/accounts",
+        json={
+            "label": "New Trader BTC",
+            "api_key": "nk_real_user_12345678",
+            "api_secret": "ns_real_user_12345678",
+        },
+    )
+    assert res_create.status_code == 201
+    reg_accts_after = client.get("/api/accounts").json()["accounts"]
+    assert len(reg_accts_after) == 1
+    assert reg_accts_after[0]["label"] == "New Trader BTC"
+
+
+def test_outbound_ip_cache_and_connection_verification(client: TestClient, monkeypatch):
+    # Login & unlock PIN
+    assert client.post(
+        "/api/auth/login",
+        json={"identifier": "trader@niyam.internal", "password": "ChangeMeStrong!2026"},
+    ).status_code == 200
+    assert client.post("/api/auth/verify-pin", json={"pin": "1234"}).status_code == 200
+    acct_id = client.get("/api/accounts").json()["accounts"][0]["id"]
+
+    # 1. Outbound IP endpoint caches for 1 hour & supports ?refresh=true
+    calls = {"count": 0}
+
+    async def fake_fetch_ip():
+        calls["count"] += 1
+        return f"203.0.113.{calls['count']}"
+
+    from app.routers import system as system_router
+
+    monkeypatch.setattr(system_router, "fetch_outbound_ipv4", fake_fetch_ip)
+
+    r1 = client.get("/api/system/outbound-ip")
+    assert r1.status_code == 200
+    assert r1.json()["ip"] == "203.0.113.1"
+    assert r1.json()["cached"] is False
+
+    r2 = client.get("/api/system/outbound-ip")
+    assert r2.status_code == 200
+    assert r2.json()["ip"] == "203.0.113.1"
+    assert r2.json()["cached"] is True
+
+    r3 = client.get("/api/system/outbound-ip?refresh=true")
+    assert r3.status_code == 200
+    assert r3.json()["ip"] == "203.0.113.2"
+    assert r3.json()["cached"] is False
+
+    # 2. Connection test classifies IP_NOT_WHITELISTED, INVALID_KEYS, and NONE
+    from app.services.niyam_client import NiyamAPIError
+    from app.services.scheduler import bot_scheduler
+
+    async def ok_ticker(_symbol: str):
+        return {"symbol": "BTCUSDT", "lastPrice": "50000"}
+
+    async def ip_rejected(_k: str, _s: str):
+        raise NiyamAPIError(
+            403,
+            "IP address not whitelisted: 203.0.113.2",
+            payload={"error": "4009", "message": "Access denied"},
+        )
+
+    monkeypatch.setattr(bot_scheduler.niyam, "get_ticker_24hr", ok_ticker)
+    monkeypatch.setattr(bot_scheduler.niyam, "get_open_positions", ip_rejected)
+
+    t1 = client.post(f"/api/accounts/{acct_id}/test-connection")
+    assert t1.status_code == 200
+    b1 = t1.json()
+    assert b1["public_api_ok"] is True
+    assert b1["signed_api_ok"] is False
+    assert b1["error_type"] == "IP_NOT_WHITELISTED"
+
+    async def bad_keys(_k: str, _s: str):
+        raise NiyamAPIError(401, "Invalid API key or signature")
+
+    monkeypatch.setattr(bot_scheduler.niyam, "get_open_positions", bad_keys)
+    t2 = client.post(f"/api/accounts/{acct_id}/test-connection")
+    assert t2.status_code == 200
+    b2 = t2.json()
+    assert b2["public_api_ok"] is True
+    assert b2["signed_api_ok"] is False
+    assert b2["error_type"] == "INVALID_KEYS"
+
+    async def ok_positions(_k: str, _s: str):
+        return []
+
+    monkeypatch.setattr(bot_scheduler.niyam, "get_open_positions", ok_positions)
+    t3 = client.post(f"/api/accounts/{acct_id}/test-connection")
+    assert t3.status_code == 200
+    b3 = t3.json()
+    assert b3["connected"] is True
+    assert b3["public_api_ok"] is True
+    assert b3["signed_api_ok"] is True
+    assert b3["error_type"] == "NONE"

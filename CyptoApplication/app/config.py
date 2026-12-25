@@ -29,7 +29,10 @@ class Settings(BaseSettings):
     REDIS_URL: str = "redis://localhost:6379/0"
     REDIS_ALLOW_MEMORY_FALLBACK: bool = True
 
+    NIYAM_API_BASE_URL: str = "https://api.niyam.exchange"
     NIYAM_BASE_URL: str = "https://api.niyam.exchange"
+    NIYAM_API_KEY: str = ""
+    NIYAM_API_SECRET: str = ""
     NIYAM_DEFAULT_SYMBOL: str = "BTCUSDT"
     NIYAM_HTTP_TIMEOUT_SECONDS: float = 10.0
 

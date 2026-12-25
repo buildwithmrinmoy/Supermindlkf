@@ -5,14 +5,13 @@
 <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; border-bottom:1px solid #E5E5E5; padding-bottom:12px; margin-bottom:16px;">
   <div>
     <h1 style="margin:0; font-size:18px; font-weight:500; color:#444444;">Console · PnL &amp; Execution Analytics</h1>
-    <div style="font-size:11px; color:#9B9B9B;">Bar graphs, fee-hurdle impact, multi-account comparison, and Stage 1 signal distribution</div>
+    <div style="font-size:11px; color:#9B9B9B;">Bar graphs, fee-hurdle impact, account performance, and Stage 1 signal distribution</div>
   </div>
 
   <!-- Filter Bar -->
   <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px;">
-    <select id="filterScope" class="form-select" style="width:auto;">
-      <option value="ALL">All Accounts Combined</option>
-      <option value="ACTIVE">Active Account Only</option>
+    <select id="filterScope" class="form-select" style="width:auto; display:none;">
+      <option value="ACTIVE" selected>My Account</option>
     </select>
     <select id="filterPeriod" class="form-select" style="width:auto;">
       <option value="24H">24 Hours</option>
@@ -93,8 +92,8 @@
   <div class="card">
     <div class="card-header">
       <div>
-        <h3 class="card-title">Multi-Account Performance Bar Graph</h3>
-        <div class="card-subtitle">Net PnL across all accounts (click any bar to switch account)</div>
+        <h3 class="card-title">Account Performance Bar Graph</h3>
+        <div class="card-subtitle">Realized Net PnL for your trading account</div>
       </div>
     </div>
     <div style="height:270px;"><canvas id="chartAccountComparison"></canvas></div>

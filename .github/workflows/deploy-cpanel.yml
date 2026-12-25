@@ -1,0 +1,61 @@
+name: Deploy to cPanel via SSH
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: CyptoApplication
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: CyptoApplication/requirements.txt
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run pytest suite
+        run: pytest -v
+
+  deploy:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Deploy to cPanel over SSH
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.CPANEL_HOST }}
+          port: ${{ secrets.CPANEL_PORT || '22' }}
+          username: ${{ secrets.CPANEL_USER }}
+          key: ${{ secrets.CPANEL_SSH_KEY }}
+          script: |
+            set -e
+            APP_ROOT="${{ secrets.CPANEL_APP_ROOT }}"
+            if [ -z "$APP_ROOT" ]; then
+              APP_ROOT="$HOME/trading"
+            fi
+
+            cd "$APP_ROOT"
+            git fetch origin main
+            git reset --hard origin/main
+
+            cd "$APP_ROOT/CyptoApplication"
+            if [ -n "${{ secrets.CPANEL_PIP_BIN }}" ] && [ -x "${{ secrets.CPANEL_PIP_BIN }}" ]; then
+              "${{ secrets.CPANEL_PIP_BIN }}" install --no-cache-dir -r requirements.txt
+            fi
+
+            mkdir -p tmp
+            touch tmp/restart.txt
+            echo "Deployed $(git rev-parse --short HEAD) and triggered Passenger restart."

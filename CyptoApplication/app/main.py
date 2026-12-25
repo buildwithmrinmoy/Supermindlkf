@@ -16,6 +16,7 @@ from app.routers import (
     market,
     pages,
     positions,
+    system,
     ws,
 )
 from app.services.redis_cache import redis_cache
@@ -62,6 +63,7 @@ app.include_router(history.router)
 app.include_router(analytics.router)
 app.include_router(market.router)
 app.include_router(assistant.router)
+app.include_router(system.router)
 app.include_router(ws.router)
 
 

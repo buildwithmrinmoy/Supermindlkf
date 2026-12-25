@@ -1,4 +1,6 @@
+import secrets
 import time
+from decimal import Decimal
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy import or_, select
@@ -11,9 +13,15 @@ from app.dependencies import (
     get_authenticated_user,
     require_pin_unlocked,
 )
-from app.models import User
-from app.schemas import LoginRequest, PinUpdateRequest, PinVerifyRequest
-from app.security import create_session_token, hash_secret, verify_secret
+from app.models import AccountRuntimeState, BotConfig, TradingAccount, User
+from app.schemas import LoginRequest, PinUpdateRequest, PinVerifyRequest, RegisterRequest
+from app.security import (
+    create_session_token,
+    encrypt_api_credential,
+    hash_secret,
+    mask_api_key,
+    verify_secret,
+)
 from app.services.redis_cache import redis_cache
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
@@ -49,6 +57,45 @@ async def login(
     token = create_session_token(user_id=user.id, pin_verified=False)
     _set_session_cookie(response, token)
     return {"status": "password_verified", "require_pin": True, "email": user.email}
+
+
+@router.post("/register", status_code=status.HTTP_201_CREATED)
+async def register(
+    payload: RegisterRequest,
+    response: Response,
+    db: AsyncSession = Depends(get_db),
+):
+    email = payload.email.strip().lower()
+    mobile = payload.mobile.strip() if payload.mobile else None
+
+    filters = [User.email == email]
+    if mobile:
+        filters.append(User.mobile == mobile)
+    existing = (await db.execute(select(User).where(or_(*filters)))).scalar_one_or_none()
+    if existing:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="An account with this email or mobile already exists",
+        )
+
+    settings = get_settings()
+    user = User(
+        email=email,
+        mobile=mobile,
+        password_hash=hash_secret(payload.password),
+        pin_hash=hash_secret(payload.pin),
+        pin_timeout_minutes=settings.PIN_TIMEOUT_MINUTES,
+    )
+    db.add(user)
+    await db.commit()
+
+    token = create_session_token(
+        user_id=user.id,
+        pin_verified=True,
+        pin_verified_at=int(time.time()),
+    )
+    _set_session_cookie(response, token)
+    return {"status": "registered", "redirect": "/accounts", "email": user.email}
 
 
 @router.post("/verify-pin")

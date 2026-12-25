@@ -39,7 +39,34 @@ class NiyamAPIError(Exception):
         self.status_code = status_code
         self.message = message
         self.payload = payload
+        self.error_type = classify_niyam_error(status_code, message, payload)
         super().__init__(f"Niyam API Error ({status_code}): {message}")
+
+
+def classify_niyam_error(
+    status_code: int, message: str = "", payload: Any = None
+) -> str:
+    """Classify a Niyam API error into IP_NOT_WHITELISTED, INVALID_KEYS, or NETWORK_ERROR."""
+    details = ""
+    err_code = ""
+    if isinstance(payload, dict):
+        details = str(payload.get("details") or "")
+        err_code = str(payload.get("error") or payload.get("code") or "")
+    combined = f"{message} {details} {err_code}".lower()
+
+    if (
+        "not whitelisted" in combined
+        or "whitelist" in combined
+        or err_code == "4009"
+        or (status_code == 403 and "access denied" in combined)
+    ):
+        return "IP_NOT_WHITELISTED"
+    if status_code in (401, 403) or any(
+        tok in combined
+        for tok in ("invalid api", "invalid key", "signature", "unauthorized", "api-key")
+    ):
+        return "INVALID_KEYS"
+    return "NETWORK_ERROR"
 
 
 class NiyamClient:
@@ -51,7 +78,8 @@ class NiyamClient:
         timeout: Optional[float] = None,
     ):
         settings = get_settings()
-        self.base_url = (base_url or settings.NIYAM_BASE_URL).rstrip("/")
+        configured_url = settings.NIYAM_API_BASE_URL or settings.NIYAM_BASE_URL
+        self.base_url = (base_url or configured_url).rstrip("/")
         self.timeout = timeout or settings.NIYAM_HTTP_TIMEOUT_SECONDS
         self._client: Optional[httpx.AsyncClient] = None
 
@@ -110,7 +138,7 @@ class NiyamClient:
             data = {"raw_text": resp.text}
 
         if resp.status_code >= 400:
-            msg = data.get("message") or data.get("error") or resp.text
+            msg = data.get("details") or data.get("message") or data.get("error") or resp.text
             raise NiyamAPIError(resp.status_code, str(msg), payload=data)
 
         return data

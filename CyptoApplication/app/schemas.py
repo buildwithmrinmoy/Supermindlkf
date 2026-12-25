@@ -7,6 +7,14 @@ class LoginRequest(BaseModel):
     password: str = Field(..., min_length=4)
 
 
+class RegisterRequest(BaseModel):
+    email: str = Field(..., min_length=5, max_length=255)
+    mobile: Optional[str] = Field(default=None, min_length=8, max_length=32)
+    password: str = Field(..., min_length=6, max_length=128)
+    pin: str = Field(..., pattern=r"^\d{4}$")
+    account_label: Optional[str] = Field(default=None, min_length=2, max_length=80)
+
+
 class PinVerifyRequest(BaseModel):
     pin: str = Field(..., pattern=r"^\d{4}$")
 

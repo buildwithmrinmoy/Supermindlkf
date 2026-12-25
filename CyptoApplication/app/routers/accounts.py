@@ -15,9 +15,9 @@ from app.security import (
     encrypt_api_credential,
     mask_api_key,
 )
-from app.services.niyam_client import NiyamAPIError
+from app.config import get_settings
+from app.services.niyam_client import NiyamAPIError, classify_niyam_error
 from app.services.scheduler import bot_scheduler
-from app.services.seed import seed_multi_account_sandbox
 
 router = APIRouter(prefix="/api/accounts", tags=["accounts"])
 
@@ -86,10 +86,10 @@ async def create_account(
     count_res = await db.execute(
         select(func.count(TradingAccount.id)).where(TradingAccount.user_id == user.id)
     )
-    if count_res.scalar_one() >= 25:
+    if count_res.scalar_one() >= 1:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Account limit reached (max 25 accounts supported)",
+            detail="Each user is limited to 1 trading account",
         )
 
     acct = TradingAccount(
@@ -192,6 +192,33 @@ async def test_account_connection(
     if not acct:
         raise HTTPException(status_code=404, detail="Account not found")
 
+    settings = get_settings()
+    symbol = settings.NIYAM_DEFAULT_SYMBOL or "BTCUSDT"
+
+    # 1. Test public unsigned endpoint for basic reachability
+    public_api_ok = False
+    try:
+        await bot_scheduler.niyam.get_ticker_24hr(symbol)
+        public_api_ok = True
+    except NiyamAPIError as exc:
+        return {
+            "connected": False,
+            "public_api_ok": False,
+            "signed_api_ok": False,
+            "error_type": "NETWORK_ERROR",
+            "status_code": exc.status_code,
+            "detail": exc.message,
+        }
+    except Exception as exc:
+        return {
+            "connected": False,
+            "public_api_ok": False,
+            "signed_api_ok": False,
+            "error_type": "NETWORK_ERROR",
+            "detail": str(exc),
+        }
+
+    # 2. Test signed endpoint using the account's API key & secret
     api_key = decrypt_api_credential(acct.api_key_encrypted)
     api_secret = decrypt_api_credential(acct.api_secret_encrypted)
     try:
@@ -200,21 +227,29 @@ async def test_account_connection(
         await db.commit()
         return {
             "connected": True,
+            "public_api_ok": public_api_ok,
+            "signed_api_ok": True,
+            "error_type": "NONE",
             "open_positions_count": len(positions),
             "verified_at": acct.last_verified_at.isoformat(),
         }
     except NiyamAPIError as exc:
-        return {"connected": False, "status_code": exc.status_code, "detail": exc.message}
+        error_type = exc.error_type or classify_niyam_error(
+            exc.status_code, exc.message, exc.payload
+        )
+        return {
+            "connected": False,
+            "public_api_ok": public_api_ok,
+            "signed_api_ok": False,
+            "error_type": error_type,
+            "status_code": exc.status_code,
+            "detail": exc.message,
+        }
     except Exception as exc:
-        return {"connected": False, "detail": str(exc)}
-
-
-@router.post("/seed-sandbox")
-async def seed_sandbox_fleet(
-    target_total: int = 12,
-    user: User = Depends(require_pin_unlocked),
-    db: AsyncSession = Depends(get_db),
-):
-    capped = max(1, min(20, target_total))
-    created = await seed_multi_account_sandbox(db, user.id, target_total=capped)
-    return {"created": created, "target_total": capped}
+        return {
+            "connected": False,
+            "public_api_ok": public_api_ok,
+            "signed_api_ok": False,
+            "error_type": "NETWORK_ERROR",
+            "detail": str(exc),
+        }

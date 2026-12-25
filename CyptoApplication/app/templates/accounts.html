@@ -1,15 +1,28 @@
 {% extends "base.html" %}
-{% block title %}Accounts · Niyam Kite{% endblock %}
+{% block title %}My Account · Supermindlkf{% endblock %}
 
 {% block content %}
 <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; border-bottom:1px solid #E5E5E5; padding-bottom:12px; margin-bottom:16px;">
   <div>
-    <h1 style="margin:0; font-size:18px; font-weight:500; color:#444444;">Trading Accounts (12–20 Accounts)</h1>
-    <div style="font-size:11px; color:#9B9B9B;">API secrets are encrypted at rest. Static VPS IP whitelisting required on Niyam Exchange.</div>
+    <h1 style="margin:0; font-size:18px; font-weight:500; color:#444444;">My Trading Account</h1>
+    <div style="font-size:11px; color:#9B9B9B;">Each user has one isolated Niyam Exchange account. API secrets are encrypted at rest.</div>
   </div>
   <div style="display:flex; gap:8px;">
-    <button type="button" class="btn btn-outline btn-sm" onclick="seedSandboxFleet()">Populate 12 Dry-Run Accounts</button>
-    <button type="button" class="btn btn-primary btn-sm" onclick="openAddModal()">+ Add Niyam Account</button>
+    <button id="addAccountBtn" type="button" class="btn btn-primary btn-sm" style="display:none;" onclick="openAddModal()">+ Setup Niyam Account</button>
+  </div>
+</div>
+
+<div class="card" style="margin-bottom:14px; padding:12px 16px;">
+  <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px;">
+    <div>
+      <div style="font-size:12px; font-weight:600; color:#444444;">Server Outbound IP</div>
+      <div style="font-size:11px; color:#9B9B9B; margin-top:2px;">Copy this IP and add it to your Niyam Exchange API whitelist settings.</div>
+    </div>
+    <div style="display:flex; align-items:center; gap:8px;">
+      <span id="serverOutboundIp" class="num" style="font-variant-numeric:tabular-nums; font-size:14px; font-weight:600; color:#444444; background:#F8F8F8; border:1px solid #E5E5E5; border-radius:3px; padding:5px 10px;">Loading...</span>
+      <button id="copyIpBtn" type="button" class="btn btn-outline btn-sm" onclick="copyOutboundIp()">Copy IP</button>
+      <button id="refreshIpBtn" type="button" class="btn btn-outline btn-sm" onclick="loadOutboundIp(true)" title="Refresh Outbound IP" aria-label="Refresh Outbound IP">&#8635;</button>
+    </div>
   </div>
 </div>
 
@@ -35,24 +48,25 @@
   </div>
 </div>
 
-<!-- Add Account Modal -->
+<!-- Add / Edit Account Modal -->
 <div id="addAccountModal" style="display:none; position:fixed; inset:0; background:rgba(68,68,68,0.45); z-index:70; align-items:center; justify-content:center;">
   <div class="card" style="width:400px; max-width:92vw; border-top:3px solid #4184F3;">
     <div class="card-header">
-      <h3 class="card-title">Add Niyam Exchange Account</h3>
+      <h3 id="accountModalTitle" class="card-title">Setup Niyam Exchange Account</h3>
       <button type="button" class="btn btn-outline btn-sm" onclick="closeAddModal()">Close</button>
     </div>
     <form id="addAccountForm">
+      <input id="editAccountId" type="hidden" value="" />
       <div class="form-group">
         <label for="newLabel" class="form-label">Account Label</label>
-        <input id="newLabel" type="text" class="form-control" placeholder="Account #02 · ETH Trend" required />
+        <input id="newLabel" type="text" class="form-control" placeholder="My BTC Account" required />
       </div>
       <div class="form-group">
-        <label for="newApiKey" class="form-label">Niyam API Key</label>
+        <label for="newApiKey" class="form-label">Niyam API Key <span id="keyOptionalHint" style="color:#9B9B9B; font-weight:400; display:none;">(leave blank to keep existing)</span></label>
         <input id="newApiKey" type="text" class="form-control" placeholder="Paste API key" required />
       </div>
       <div class="form-group">
-        <label for="newApiSecret" class="form-label">Niyam API Secret</label>
+        <label for="newApiSecret" class="form-label">Niyam API Secret <span id="secretOptionalHint" style="color:#9B9B9B; font-weight:400; display:none;">(leave blank to keep existing)</span></label>
         <input id="newApiSecret" type="password" class="form-control" placeholder="Paste API secret" required />
       </div>
       <div class="form-group">
@@ -68,14 +82,34 @@
 
 {% block scripts %}
 <script>
-  function openAddModal() { document.getElementById("addAccountModal").style.display = "flex"; }
+  let currentAccounts = [];
+
+  function openAddModal(acct = null) {
+    const isEdit = Boolean(acct);
+    document.getElementById("accountModalTitle").textContent = isEdit ? "Edit Niyam Exchange Account" : "Setup Niyam Exchange Account";
+    document.getElementById("editAccountId").value = isEdit ? String(acct.id) : "";
+    document.getElementById("newLabel").value = isEdit ? acct.label : "";
+    document.getElementById("newApiKey").value = "";
+    document.getElementById("newApiSecret").value = "";
+    document.getElementById("newApiKey").required = !isEdit;
+    document.getElementById("newApiSecret").required = !isEdit;
+    document.getElementById("keyOptionalHint").style.display = isEdit ? "inline" : "none";
+    document.getElementById("secretOptionalHint").style.display = isEdit ? "inline" : "none";
+    document.getElementById("newBalance").value = isEdit ? acct.cached_balance_usdt : 10000;
+    document.getElementById("addModalErr").textContent = "";
+    document.getElementById("addAccountModal").style.display = "flex";
+  }
   function closeAddModal() { document.getElementById("addAccountModal").style.display = "none"; }
 
   async function renderAccountsTable() {
     const accounts = await NiyamPortal.loadAccounts();
+    currentAccounts = accounts;
+    const addBtn = document.getElementById("addAccountBtn");
+    if (addBtn) addBtn.style.display = accounts.length === 0 ? "inline-flex" : "none";
+
     const tbody = document.getElementById("accountsTableBody");
     if (!accounts.length) {
-      tbody.innerHTML = `<tr><td colspan="8" class="text-muted">No accounts configured.</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="8" class="text-muted">No trading account configured. Click "+ Setup Niyam Account" to create your account.</td></tr>`;
       return;
     }
     tbody.innerHTML = accounts
@@ -84,7 +118,7 @@
         return `
         <tr>
           <td style="font-weight:600;">
-            <a href="#" onclick="event.preventDefault(); NiyamPortal.selectAccount(${a.id}); window.location.href='/';" style="color:#4184F3; text-decoration:none;">
+            <a href="/" style="color:#4184F3; text-decoration:none;">
               ${NiyamPortal.escapeHtml(a.label)}
             </a>
           </td>
@@ -95,6 +129,7 @@
           <td><span class="pill ${cfg.bot_enabled ? "pill-green" : "pill-neutral"}">${cfg.bot_enabled ? "RUNNING" : "IDLE"}</span></td>
           <td class="num" style="font-size:11px; color:#9B9B9B;">${a.last_verified_at ? a.last_verified_at.slice(0, 10) : "Unverified"}</td>
           <td style="text-align:right; white-space:nowrap;">
+            <button class="btn btn-outline btn-sm" onclick="editAcct(${a.id})">Edit</button>
             <button class="btn btn-outline btn-sm" onclick="testConn(${a.id}, this)">Test API</button>
             <button class="btn btn-outline btn-sm" onclick="deleteAcct(${a.id})">Delete</button>
           </td>
@@ -103,19 +138,29 @@
       .join("");
   }
 
+  function editAcct(id) {
+    const acct = currentAccounts.find((a) => a.id === id);
+    if (acct) openAddModal(acct);
+  }
+
   document.getElementById("addAccountForm").addEventListener("submit", async (e) => {
     e.preventDefault();
     const errEl = document.getElementById("addModalErr");
     errEl.textContent = "";
+    const editId = document.getElementById("editAccountId").value;
+    const apiKey = document.getElementById("newApiKey").value.trim();
+    const apiSecret = document.getElementById("newApiSecret").value.trim();
+    const payload = {
+      label: document.getElementById("newLabel").value.trim(),
+      cached_balance_usdt: parseFloat(document.getElementById("newBalance").value),
+    };
+    if (apiKey) payload.api_key = apiKey;
+    if (apiSecret) payload.api_secret = apiSecret;
+
     try {
-      await NiyamPortal.apiFetch("/api/accounts", {
-        method: "POST",
-        body: JSON.stringify({
-          label: document.getElementById("newLabel").value,
-          api_key: document.getElementById("newApiKey").value,
-          api_secret: document.getElementById("newApiSecret").value,
-          cached_balance_usdt: parseFloat(document.getElementById("newBalance").value),
-        }),
+      await NiyamPortal.apiFetch(editId ? `/api/accounts/${editId}` : "/api/accounts", {
+        method: editId ? "PUT" : "POST",
+        body: JSON.stringify(payload),
       });
       closeAddModal();
       document.getElementById("addAccountForm").reset();
@@ -125,11 +170,50 @@
     }
   });
 
+  async function loadOutboundIp(forceRefresh = false) {
+    const ipEl = document.getElementById("serverOutboundIp");
+    const refreshBtn = document.getElementById("refreshIpBtn");
+    if (!ipEl) return;
+    if (refreshBtn) refreshBtn.disabled = true;
+    try {
+      const url = forceRefresh ? "/api/system/outbound-ip?refresh=true" : "/api/system/outbound-ip";
+      const data = await NiyamPortal.apiFetch(url);
+      ipEl.textContent = data.ip || "--";
+    } catch (err) {
+      ipEl.textContent = "Unavailable";
+    } finally {
+      if (refreshBtn) refreshBtn.disabled = false;
+    }
+  }
+
+  async function copyOutboundIp() {
+    const ipEl = document.getElementById("serverOutboundIp");
+    const btn = document.getElementById("copyIpBtn");
+    const ip = ipEl ? ipEl.textContent.trim() : "";
+    if (!ip || ip === "Loading..." || ip === "Unavailable") return;
+    try {
+      await navigator.clipboard.writeText(ip);
+      if (btn) {
+        btn.textContent = "Copied";
+        setTimeout(() => { btn.textContent = "Copy IP"; }, 1800);
+      }
+    } catch (_) {
+      alert(`Server IP: ${ip}`);
+    }
+  }
+
   async function testConn(id, btn) {
     btn.textContent = "Testing...";
     try {
       const res = await NiyamPortal.apiFetch(`/api/accounts/${id}/test-connection`, { method: "POST" });
-      alert(res.connected ? `Connected! Open positions on exchange: ${res.open_positions_count}` : `Connection check failed: ${res.detail}`);
+      if (res.connected && res.signed_api_ok) {
+        NiyamPortal.hideIpWhitelistBanner();
+        alert(`Connected! Public API: OK · Signed API: OK · Open positions: ${res.open_positions_count}`);
+      } else if (res.error_type === "IP_NOT_WHITELISTED") {
+        NiyamPortal.showIpWhitelistBanner();
+      } else {
+        alert(`Connection check failed (${res.error_type || "ERROR"}): ${res.detail || "Unknown error"}`);
+      }
       await renderAccountsTable();
     } catch (err) {
       alert(err.message);
@@ -139,17 +223,14 @@
   }
 
   async function deleteAcct(id) {
-    if (!confirm("Delete this trading account and its local config?")) return;
+    if (!confirm("Delete your trading account and its local config?")) return;
     await NiyamPortal.apiFetch(`/api/accounts/${id}`, { method: "DELETE" });
     await renderAccountsTable();
   }
 
-  async function seedSandboxFleet() {
-    if (!confirm("Create up to 12 Dry-Run accounts with 7-day sample history for analytics & multi-account preview?")) return;
-    await NiyamPortal.apiFetch("/api/accounts/seed-sandbox?target_total=12", { method: "POST" });
-    await renderAccountsTable();
-  }
-
-  window.addEventListener("niyam:ready", renderAccountsTable);
+  window.addEventListener("niyam:ready", () => {
+    renderAccountsTable();
+    loadOutboundIp(false);
+  });
 </script>
 {% endblock %}

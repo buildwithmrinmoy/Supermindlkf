@@ -24,9 +24,25 @@ window.NiyamPortal = {
     const data = contentType.includes("application/json") ? await res.json() : await res.text();
     if (!res.ok) {
       const msg = (data && data.detail) || "Request failed";
+      if (
+        (data && data.error_type === "IP_NOT_WHITELISTED") ||
+        (typeof msg === "string" && msg.toLowerCase().includes("not whitelisted"))
+      ) {
+        this.showIpWhitelistBanner();
+      }
       throw new Error(msg);
     }
     return data;
+  },
+
+  showIpWhitelistBanner() {
+    const el = document.getElementById("ipWhitelistBanner");
+    if (el) el.style.display = "flex";
+  },
+
+  hideIpWhitelistBanner() {
+    const el = document.getElementById("ipWhitelistBanner");
+    if (el) el.style.display = "none";
   },
 
   fmtUsd(val, signed = false) {
@@ -102,8 +118,8 @@ window.NiyamPortal = {
     }
 
     if (fleetStatusEl) {
-      const running = this.accounts.filter((a) => a.bot_config && a.bot_config.bot_enabled).length;
-      fleetStatusEl.textContent = `${running} / ${this.accounts.length} bots active`;
+      const activeRun = active && active.bot_config && active.bot_config.bot_enabled;
+      fleetStatusEl.textContent = active ? `Bot: ${activeRun ? "RUNNING" : "IDLE"}` : "No account";
     }
 
     if (listEl) {
@@ -250,6 +266,12 @@ window.NiyamPortal = {
   async lockNow() {
     await this.apiFetch("/api/auth/lock", { method: "POST" });
     window.location.href = "/login?step=pin";
+  },
+
+  async logoutNow() {
+    await fetch("/api/auth/logout", { method: "POST" });
+    localStorage.removeItem("niyam_active_account_id");
+    window.location.href = "/login?step=login";
   },
 
   async logoutNow() {

@@ -23,12 +23,17 @@
         </div>
       </div>
 
-      <!-- Step 1: Email / Mobile + Password -->
+      <!-- Step 1: Sign In / Create Account -->
       <div id="stepLogin" style="display: {{ 'none' if step == 'pin' else 'block' }};">
+        <div style="display:flex; border-bottom:1px solid #EEEEEE; margin-bottom:14px;">
+          <button type="button" id="tabSignInBtn" onclick="switchAuthTab('login')" style="flex:1; padding:8px; background:none; border:none; border-bottom:2px solid #FF5722; font-weight:600; font-size:13px; color:#444444; cursor:pointer;">Sign In</button>
+          <button type="button" id="tabRegisterBtn" onclick="switchAuthTab('register')" style="flex:1; padding:8px; background:none; border:none; border-bottom:2px solid transparent; font-weight:500; font-size:13px; color:#9B9B9B; cursor:pointer;">Create Account</button>
+        </div>
+
         <form id="loginForm">
           <div class="form-group">
-            <label for="loginIdentifier" class="form-label">Operator Email or Mobile</label>
-            <input id="loginIdentifier" name="identifier" type="text" class="form-control" autocomplete="username" placeholder="trader@niyam.internal" required />
+            <label for="loginIdentifier" class="form-label">Email or Mobile</label>
+            <input id="loginIdentifier" name="identifier" type="text" class="form-control" autocomplete="username" placeholder="user1@niyam.internal" required />
           </div>
           <div class="form-group">
             <label for="loginPassword" class="form-label">Password</label>
@@ -36,6 +41,31 @@
           </div>
           <div id="loginError" style="color: #DF514C; font-size: 12px; min-height: 18px; margin-bottom: 10px;"></div>
           <button type="submit" class="btn btn-kite btn-block" style="padding: 10px; font-size: 13px;">Login</button>
+        </form>
+
+        <form id="registerForm" style="display:none;">
+          <div class="form-group">
+            <label for="regEmail" class="form-label">Email</label>
+            <input id="regEmail" type="email" class="form-control" autocomplete="email" placeholder="you@example.com" required />
+          </div>
+          <div class="form-group">
+            <label for="regMobile" class="form-label">Mobile (Optional)</label>
+            <input id="regMobile" type="text" class="form-control" placeholder="9876543210" />
+          </div>
+          <div class="form-group">
+            <label for="regLabel" class="form-label">Trading Account Label (Optional)</label>
+            <input id="regLabel" type="text" class="form-control" placeholder="My BTC Account" />
+          </div>
+          <div class="form-group">
+            <label for="regPassword" class="form-label">Password (min 6 chars)</label>
+            <input id="regPassword" type="password" class="form-control" autocomplete="new-password" minlength="6" placeholder="Create password" required />
+          </div>
+          <div class="form-group">
+            <label for="regPin" class="form-label">4-Digit Trading PIN</label>
+            <input id="regPin" type="password" inputmode="numeric" pattern="\d{4}" maxlength="4" class="form-control num" placeholder="e.g. 1234" required />
+          </div>
+          <div id="registerError" style="color: #DF514C; font-size: 12px; min-height: 18px; margin-bottom: 10px;"></div>
+          <button type="submit" class="btn btn-kite btn-block" style="padding: 10px; font-size: 13px;">Create Account</button>
         </form>
       </div>
 
@@ -45,7 +75,7 @@
           Enter 4-digit Trading PIN to unlock
         </div>
         <div style="font-size:11px; color:#9B9B9B;">
-          Multi-Account Terminal (12–20 Accounts)
+          Single-Account Trading Terminal
         </div>
 
         <form id="pinForm" onsubmit="event.preventDefault(); submitPin();">
@@ -59,7 +89,7 @@
           <div id="pinError" style="color: #DF514C; font-size: 12px; min-height: 18px; margin-bottom: 12px;"></div>
           <button type="submit" id="pinSubmitBtn" class="btn btn-kite btn-block" style="padding: 10px; font-size: 13px;">Continue</button>
         </form>
-        <button type="button" id="backToLoginBtn" class="btn btn-outline btn-block" style="margin-top: 10px;">Switch Operator Account</button>
+        <button type="button" id="backToLoginBtn" class="btn btn-outline btn-block" style="margin-top: 10px;">Switch User</button>
       </div>
     </div>
 
@@ -131,7 +161,7 @@
           focusFirstPin();
           return;
         }
-        window.location.href = "/";
+        window.location.href = data.redirect || "/";
       } catch (_) {
         pinError.textContent = "Verification error";
       }
@@ -154,6 +184,54 @@
           pinBoxes[idx - 1].focus();
         }
       });
+    });
+
+    const registerForm = document.getElementById("registerForm");
+    const tabSignInBtn = document.getElementById("tabSignInBtn");
+    const tabRegisterBtn = document.getElementById("tabRegisterBtn");
+    const registerError = document.getElementById("registerError");
+
+    function switchAuthTab(mode) {
+      const isReg = mode === "register";
+      loginForm.style.display = isReg ? "none" : "block";
+      registerForm.style.display = isReg ? "block" : "none";
+      tabSignInBtn.style.borderBottomColor = isReg ? "transparent" : "#FF5722";
+      tabSignInBtn.style.color = isReg ? "#9B9B9B" : "#444444";
+      tabSignInBtn.style.fontWeight = isReg ? "500" : "600";
+      tabRegisterBtn.style.borderBottomColor = isReg ? "#FF5722" : "transparent";
+      tabRegisterBtn.style.color = isReg ? "#444444" : "#9B9B9B";
+      tabRegisterBtn.style.fontWeight = isReg ? "600" : "500";
+    }
+
+    registerForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      registerError.textContent = "";
+      try {
+        const mobileVal = document.getElementById("regMobile").value.trim();
+        const labelVal = document.getElementById("regLabel").value.trim();
+        const res = await fetch("/api/auth/register", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            email: document.getElementById("regEmail").value.trim(),
+            mobile: mobileVal || null,
+            account_label: labelVal || null,
+            password: document.getElementById("regPassword").value,
+            pin: document.getElementById("regPin").value.trim(),
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          const msg = Array.isArray(data.detail)
+            ? data.detail.map((d) => d.msg).join(", ")
+            : data.detail;
+          registerError.textContent = msg || "Registration failed";
+          return;
+        }
+        window.location.href = data.redirect || "/";
+      } catch (err) {
+        registerError.textContent = "Network error during registration";
+      }
     });
 
     document.getElementById("backToLoginBtn").addEventListener("click", async () => {
