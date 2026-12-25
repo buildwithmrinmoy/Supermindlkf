@@ -95,8 +95,8 @@ class InMemoryCacheBackend:
 class RedisCacheService:
     def __init__(self) -> None:
         self._redis: Optional[aioredis.Redis] = None
-        self._memory: Optional[InMemoryCacheBackend] = None
-        self.using_memory_fallback = False
+        self._memory: InMemoryCacheBackend = InMemoryCacheBackend()
+        self.using_memory_fallback = True
 
     async def connect(self) -> None:
         settings = get_settings()
