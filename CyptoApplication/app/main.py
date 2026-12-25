@@ -17,6 +17,7 @@ from app.routers import (
     market,
     pages,
     positions,
+    preferences,
     system,
     ws,
 )
@@ -71,6 +72,7 @@ app.include_router(accounts.router)
 app.include_router(bot.router)
 app.include_router(positions.router)
 app.include_router(history.router)
+app.include_router(preferences.router)
 app.include_router(analytics.router)
 app.include_router(market.router)
 app.include_router(assistant.router)

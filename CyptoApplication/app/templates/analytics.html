@@ -27,10 +27,6 @@
     </select>
     <select id="filterSymbol" class="form-select" style="width:auto;">
       <option value="ALL">All Symbols</option>
-      <option value="BTCINR">BTCINR</option>
-      <option value="ETHINR">ETHINR</option>
-      <option value="SOLINR">SOLINR</option>
-      <option value="BNBINR">BNBINR</option>
     </select>
     <button type="button" class="btn btn-primary btn-sm" onclick="exportAnalyticsCsv()">Export CSV</button>
   </div>
@@ -166,6 +162,12 @@
 {% block scripts %}
 <script src="/static/js/charts_analytics.js"></script>
 <script>
+  window.addEventListener("niyam:contracts", () => {
+    const sel = document.getElementById("filterSymbol");
+    if (sel.options.length > 1) return;
+    Object.keys(NiyamPortal.contracts).sort().forEach((s) => sel.add(new Option(s, s)));
+  });
+
   async function loadAnalytics() {
     const scope = document.getElementById("filterScope").value;
     const period = document.getElementById("filterPeriod").value;
@@ -179,7 +181,7 @@
 
     const k = data.kpis;
     const netEl = document.getElementById("kpiNetPnl");
-    netEl.textContent = NiyamPortal.fmtUsd(k.net_pnl, true);
+    netEl.textContent = NiyamPortal.fmtInr(k.net_pnl, true);
     netEl.className = `kpi-value num ${k.net_pnl >= 0 ? "text-green" : "text-red"}`;
 
     document.getElementById("kpiGrossFees").textContent =
@@ -189,7 +191,7 @@
     const roeEl = document.getElementById("kpiAvgRoe");
     roeEl.textContent = `${k.avg_roe_pct >= 0 ? "+" : ""}${k.avg_roe_pct.toFixed(2)}%`;
     roeEl.className = `kpi-value num ${k.avg_roe_pct >= 0 ? "text-green" : "text-red"}`;
-    document.getElementById("kpiDrawdown").textContent = NiyamPortal.fmtUsd(k.max_drawdown, true);
+    document.getElementById("kpiDrawdown").textContent = NiyamPortal.fmtInr(k.max_drawdown, true);
 
     AnalyticsCharts.renderAll(data);
 

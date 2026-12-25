@@ -1,13 +1,17 @@
-// Global Portal State: Multi-Account Switcher, Kite MarketWatch Sidebar, PIN Lock, WebSocket & Assistant
+// Global portal state: accounts, formatting, header layout, WebSocket and assistant.
 
 window.NiyamPortal = {
   accounts: [],
   activeAccountId: parseInt(localStorage.getItem("niyam_active_account_id") || "0", 10) || null,
-  watchlistSymbols: ["BTCINR", "ETHINR", "SOLINR", "BNBINR"],
+  chartSymbol: null,
   watchlistData: {},
   ws: null,
   _wsFailures: 0,
-  _watchlistBusy: false,
+
+  // PIN page that returns to the current screen after unlocking.
+  pinUrl() {
+    return `/login?step=pin&next=${encodeURIComponent(location.pathname + location.search)}`;
+  },
 
   async apiFetch(url, options = {}) {
     const res = await fetch(url, {
@@ -19,13 +23,15 @@ window.NiyamPortal = {
       throw new Error("Unauthorized");
     }
     if (res.status === 423) {
-      window.location.href = "/login?step=pin";
+      window.location.href = this.pinUrl();
       throw new Error("PIN Locked");
     }
     const contentType = res.headers.get("content-type") || "";
     const data = contentType.includes("application/json") ? await res.json() : await res.text();
     if (!res.ok) {
-      const msg = (data && data.detail) || "Request failed";
+      let msg = data && data.detail;
+      if (Array.isArray(msg)) msg = msg.map((d) => d.msg).join(". ");
+      if (!msg) msg = `The server did not respond properly (error ${res.status}). Try again shortly.`;
       if (
         (data && data.error_type === "IP_NOT_WHITELISTED") ||
         (typeof msg === "string" && msg.toLowerCase().includes("not whitelisted"))
@@ -59,15 +65,22 @@ window.NiyamPortal = {
     return (n < 0 ? "-₹" : "₹") + abs;
   },
 
-  fmtUsd(val, signed = false) {
-    return this.fmtInr(val, signed);
+  // "≈ $49,450.12" for an INR amount, or "" while the live rate is unknown.
+  fmtUsd(inr) {
+    if (!this.usdInr) return "";
+    const usd = Number(inr || 0) / this.usdInr;
+    const digits = Math.abs(usd) >= 1 ? 2 : 5;
+    return "≈ $" + usd.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: digits });
   },
 
-  fmtPrice(val) {
+  // Indian digit grouping, with the decimals Niyam uses for that contract.
+  fmtPrice(val, symbol = null) {
     const n = Number(val || 0);
+    const contract = symbol ? this.contractOf(symbol) : null;
+    const digits = contract ? contract.price_precision : Math.abs(n) < 10 ? 4 : 2;
     return n.toLocaleString("en-IN", {
-      minimumFractionDigits: n >= 100 ? 2 : 2,
-      maximumFractionDigits: n < 10 ? 4 : 2,
+      minimumFractionDigits: Math.min(digits, contract ? digits : 2),
+      maximumFractionDigits: digits,
     });
   },
 
@@ -142,7 +155,7 @@ window.NiyamPortal = {
                 <div style="font-size:11px; color:#9B9B9B;" class="num">${this.escapeHtml(a.api_key_masked)} · ${a.bot_config.symbol}</div>
               </div>
               <div style="text-align:right;">
-                <div style="font-weight:600; font-size:12px;" class="num">${this.fmtUsd(a.cached_balance_usdt)}</div>
+                <div style="font-weight:600; font-size:12px;" class="num">${this.fmtInr(a.cached_balance_usdt)}</div>
                 <span class="pill ${isRun ? "pill-green" : "pill-neutral"}" style="font-size:10px; padding:2px 6px;">
                   ${isDry ? "DRY" : "LIVE"} · ${isRun ? "ON" : "OFF"}
                 </span>
@@ -151,126 +164,6 @@ window.NiyamPortal = {
           `;
         })
         .join("");
-    }
-  },
-
-  async refreshMarketWatch() {
-    if (this._watchlistBusy) return;
-    this._watchlistBusy = true;
-    try {
-      const res = await this.apiFetch("/api/market/watchlist");
-      const tickers = (res && res.tickers) || {};
-      Object.values(tickers).forEach((t) => {
-        if (t && t.symbol) {
-          this.watchlistData[t.symbol] = t;
-        }
-      });
-      const btc = this.watchlistData["BTCINR"];
-      const eth = this.watchlistData["ETHINR"];
-      const hdrBtc = document.getElementById("hdrBtcPrice");
-      const hdrEth = document.getElementById("hdrEthPrice");
-      if (btc && hdrBtc) hdrBtc.textContent = "₹" + this.fmtPrice(btc.markPrice);
-      if (eth && hdrEth) hdrEth.textContent = "₹" + this.fmtPrice(eth.markPrice);
-      this.renderMarketWatch();
-      window.dispatchEvent(new CustomEvent("niyam:marketTick", { detail: tickers }));
-    } catch (_) {
-    } finally {
-      this._watchlistBusy = false;
-    }
-  },
-
-  renderMarketWatch() {
-    const listEl = document.getElementById("mwList");
-    const mobileBar = document.getElementById("mobileTickerBar");
-    const searchEl = document.getElementById("mwSearchInput");
-    const q = (searchEl ? searchEl.value : "").trim().toUpperCase();
-    const active = this.getActiveAccount();
-    const activeSym = active && active.bot_config ? active.bot_config.symbol : "BTCINR";
-
-    if (mobileBar) {
-      mobileBar.innerHTML = this.watchlistSymbols
-        .map((sym) => {
-          const t = this.watchlistData[sym];
-          const mark = t ? Number(t.markPrice || 0) : 0;
-          const deltaPct = t && t.priceChangePercent !== undefined ? Number(t.priceChangePercent) : 0;
-          const isUp = deltaPct >= 0;
-          return `
-            <div class="mobile-tick-chip ${sym === activeSym ? "active" : ""}" onclick="NiyamPortal.onMarketWatchSelect('${sym}')">
-              <span style="font-weight:600;">${sym.replace("INR", "")}</span>
-              <span class="num ${isUp ? "text-green" : "text-red"}" style="font-weight:600;">${mark > 0 ? "₹" + this.fmtPrice(mark) : "--"}</span>
-            </div>
-          `;
-        })
-        .join("");
-    }
-
-    if (!listEl) return;
-
-    const filtered = this.watchlistSymbols.filter((s) => !q || s.includes(q));
-    listEl.innerHTML = filtered
-      .map((sym) => {
-        const t = this.watchlistData[sym];
-        const mark = t ? Number(t.markPrice || 0) : 0;
-        const deltaPct =
-          t && t.priceChangePercent !== undefined
-            ? Number(t.priceChangePercent)
-            : (() => {
-                const high = t ? Number(t.highPrice || mark) : mark;
-                const low = t ? Number(t.lowPrice || mark) : mark;
-                const mid = (high + low) / 2.0;
-                return mid > 0 ? ((mark - mid) / mid) * 100.0 : 0.0;
-              })();
-        const isUp = deltaPct >= 0;
-        const isActive = sym === activeSym;
-        return `
-          <div class="mw-row ${isActive ? "active-sym" : ""}" onclick="NiyamPortal.onMarketWatchSelect('${sym}')">
-            <div>
-              <div class="mw-sym-name ${isActive ? "text-blue" : ""}">${sym}</div>
-              <div class="mw-sym-exch">NIYAM INR</div>
-            </div>
-            <div class="mw-price-col" style="text-align:right;">
-              <div class="num ${isUp ? "text-green" : "text-red"}" style="font-weight:600; font-size:12px;">
-                ${mark > 0 ? "₹" + this.fmtPrice(mark) : "--"}
-              </div>
-              <div class="num" style="font-size:10px; color:#9B9B9B;">
-                ${isUp ? "+" : ""}${deltaPct.toFixed(2)}%
-              </div>
-            </div>
-            <div class="mw-actions" onclick="event.stopPropagation()">
-              <button type="button" class="mw-act-btn mw-act-buy" title="Quick Buy Long" onclick="NiyamPortal.quickWatchOrder('${sym}', 'LONG')">B</button>
-              <button type="button" class="mw-act-btn mw-act-sell" title="Quick Sell Short" onclick="NiyamPortal.quickWatchOrder('${sym}', 'SHORT')">S</button>
-              <button type="button" class="mw-act-btn mw-act-chart" title="Load Chart" onclick="NiyamPortal.onMarketWatchSelect('${sym}')">Chart</button>
-            </div>
-          </div>
-        `;
-      })
-      .join("");
-  },
-
-  onMarketWatchSelect(symbol) {
-    const symSel = document.getElementById("cfgSymbol");
-    if (symSel) {
-      symSel.value = symbol;
-      window.dispatchEvent(new CustomEvent("niyam:symbolSelected", { detail: { symbol } }));
-    } else {
-      window.location.href = "/";
-    }
-  },
-
-  async quickWatchOrder(symbol, side) {
-    const active = this.getActiveAccount();
-    if (!active) return;
-    const qty = active.bot_config ? active.bot_config.order_quantity : 0.01;
-    const lev = active.bot_config ? active.bot_config.leverage : 5;
-    if (!confirm(`Submit ${side} order for ${qty} ${symbol} (${lev}x) on ${active.label}?`)) return;
-    try {
-      await this.apiFetch("/api/bot/manual-order", {
-        method: "POST",
-        body: JSON.stringify({ account_id: active.id, symbol, side, quantity: qty, leverage: lev }),
-      });
-      window.dispatchEvent(new CustomEvent("niyam:accountChanged", { detail: { accountId: active.id } }));
-    } catch (err) {
-      alert(err.message);
     }
   },
 
@@ -315,7 +208,8 @@ window.NiyamPortal = {
 
   async lockNow() {
     await this.apiFetch("/api/auth/lock", { method: "POST" });
-    window.location.href = "/login?step=pin";
+    localStorage.setItem("niyam_locked_at", String(Date.now())); // locks other tabs too
+    window.location.href = this.pinUrl();
   },
 
   async logoutNow() {
@@ -409,10 +303,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     dd.addEventListener("click", (e) => e.stopPropagation());
   }
 
-  const mwSearch = document.getElementById("mwSearchInput");
-  if (mwSearch) {
-    mwSearch.addEventListener("input", () => NiyamPortal.renderMarketWatch());
-  }
+  NiyamPortal.bindMarketWatch();
 
   const moreBtn = document.getElementById("moreMenuBtn");
   const moreDd = document.getElementById("moreMenuDropdown");
@@ -445,9 +336,13 @@ document.addEventListener("DOMContentLoaded", async () => {
     try {
       await Promise.all([
         NiyamPortal.loadAccounts(),
-        NiyamPortal.refreshMarketWatch(),
+        NiyamPortal.loadPreferences(),
+        NiyamPortal.loadContracts(),
       ]);
-      setInterval(() => NiyamPortal.refreshMarketWatch(), 1500);
+      NiyamPortal.refreshMarketWatch();
+      setInterval(() => {
+        if (!document.hidden) NiyamPortal.refreshMarketWatch();
+      }, 3000);
       NiyamPortal.connectWebSocket();
       window.dispatchEvent(new CustomEvent("niyam:ready"));
     } catch (_) {}

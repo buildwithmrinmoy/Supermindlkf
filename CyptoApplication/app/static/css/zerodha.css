@@ -904,6 +904,122 @@ table.data-table tr:hover td { background: #FAFAFA; }
   border-color: var(--kite-orange);
 }
 
+/* ================= DIALOGS, ORDER WINDOW, TOASTS ================= */
+.kite-dialog {
+  width: 440px;
+  max-width: calc(100vw - 24px);
+  max-height: calc(100dvh - 24px);
+  padding: 0;
+  border: 1px solid var(--border-input);
+  border-radius: 4px;
+  color: var(--text-primary);
+  background: var(--bg-canvas);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.18);
+  overflow-y: auto;
+}
+.kite-dialog::backdrop { background: rgba(40, 40, 40, 0.45); }
+.kite-dialog-sm { width: 380px; }
+.kd-body { padding: 18px 20px; }
+.kd-title { margin: 0 0 8px; font-size: 15px; font-weight: 600; }
+.kd-text { margin: 0; color: var(--text-secondary); line-height: 1.55; }
+.kd-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 20px;
+  border-top: 1px solid var(--border-hairline);
+  background: var(--bg-subtle);
+}
+.btn:disabled { opacity: 0.55; cursor: not-allowed; }
+.btn:focus-visible, .mw-act-btn:focus-visible, .seg-btn:focus-visible, .mobile-tick-chip:focus-visible {
+  outline: 2px solid var(--kite-blue);
+  outline-offset: 2px;
+}
+.pill-live { background: #C62828; color: #FFFFFF; }
+.field-hint { font-size: 11px; color: var(--text-secondary); margin-top: 4px; line-height: 1.4; min-height: 15px; }
+
+.ow-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 20px;
+  color: #FFFFFF;
+}
+.ow-head h3 { margin: 0; font-size: 16px; font-weight: 600; }
+.ow-buy .ow-head { background: #2B66C9; }
+.ow-sell .ow-head { background: #C43E12; }
+.ow-name { font-size: 11px; margin-top: 2px; }
+.ow-price { text-align: right; font-size: 16px; font-weight: 600; }
+.ow-usd { font-size: 11px; font-weight: 400; min-height: 16px; }
+.ow-row-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
+.ow-sides { min-width: 200px; }
+.ow-sell .ow-sides .seg-btn.active { background: #C43E12; }
+.ow-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.ow-fields .form-group { margin-bottom: 8px; }
+.ow-range { width: 100%; accent-color: var(--kite-blue); margin: 0 0 12px; }
+.ow-summary { margin: 0; border-top: 1px solid var(--border-hairline); }
+.ow-summary > div { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-bottom: 1px solid var(--border-hairline); }
+.ow-summary dt { color: var(--text-secondary); }
+.ow-summary dd { margin: 0; font-weight: 600; text-align: right; }
+.ow-warn { margin-top: 12px; padding: 8px 10px; border-radius: 3px; background: #FFF4E5; color: #8A4B00; font-size: 12px; }
+.ow-error { min-height: 18px; margin-top: 10px; color: #C62828; font-size: 12px; font-weight: 500; }
+
+.toast-box {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 90;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 340px;
+  max-width: calc(100vw - 32px);
+}
+.toast {
+  padding: 11px 14px;
+  border-radius: 3px;
+  background: #333333;
+  color: #FFFFFF;
+  font-size: 12.5px;
+  cursor: pointer;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.16);
+}
+.toast-success { background: #2E7D32; }
+.toast-error { background: #B3261E; }
+
+.idle-warning {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  z-index: 95;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 16px;
+  border: 1px solid var(--border-input);
+  border-radius: 4px;
+  background: var(--bg-canvas);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.2);
+  white-space: nowrap;
+}
+
+/* MarketWatch search */
+.mw-close { display: none; }
+.mw-empty { padding: 24px 16px; text-align: center; color: var(--text-secondary); line-height: 1.6; }
+.mw-row.mw-cursor { background: var(--kite-blue-soft); }
+.mw-price-col { text-align: right; }
+.mw-ltp { font-size: 12px; font-weight: 600; }
+.mw-sub { font-size: 10.5px; color: var(--text-secondary); }
+.mw-name-col { min-width: 0; }
+.mw-sym-exch { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mw-flag { position: absolute; right: 14px; bottom: 1px; font-size: 9.5px; color: #2E7D32; }
+.mw-row:focus-within .mw-actions { display: flex; }
+.mw-row:focus-within .mw-price-col { display: none; }
+.mobile-ticker-list { display: flex; gap: 8px; overflow-x: auto; }
+.mobile-search-btn { flex-shrink: 0; }
+.mobile-tick-chip { font-family: inherit; color: inherit; }
+
 /* Responsive */
 @media (max-width: 1200px) {
   .dashboard-grid { grid-template-columns: 1fr; }
@@ -915,6 +1031,15 @@ table.data-table tr:hover td { background: #FAFAFA; }
 @media (max-width: 960px) {
   .kite-ticker-strip,
   .kite-marketwatch { display: none; }
+  .kite-marketwatch.open {
+    display: flex;
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    width: 100%;
+    height: 100dvh;
+  }
+  .mw-close { display: inline-flex; }
   .mobile-ticker-bar { display: flex; }
   .kite-header { padding: 0 10px 0 0; }
   .kite-header-main { padding-left: 10px; gap: 6px; }
@@ -940,6 +1065,30 @@ table.data-table tr:hover td { background: #FAFAFA; }
   .dash-card-sub { border-left: none; border-top: 1px solid #EEEEEE; padding-left: 0; padding-top: 8px; width: 100%; }
   .kite-auth-card { padding: 28px 20px 24px; }
   .pin-boxes { grid-template-columns: repeat(4, minmax(42px, 50px)); gap: 8px; }
+}
+
+/* Touch screens have no hover, so row buttons are always visible there. */
+@media (hover: none), (max-width: 960px) {
+  .mw-row { flex-wrap: wrap; row-gap: 8px; }
+  .mw-row .mw-actions, .mw-row:hover .mw-actions { display: flex; width: 100%; gap: 8px; }
+  .mw-row:hover .mw-price-col, .mw-row:focus-within .mw-price-col { display: block; }
+  .mw-actions .mw-act-btn { flex: 1; padding: 9px 8px; }
+  .mw-flag { display: none; }
+}
+
+@media (max-width: 480px) {
+  .kite-dialog.order-window {
+    width: 100vw;
+    max-width: 100vw;
+    height: 100dvh;
+    max-height: 100dvh;
+    margin: 0;
+    border: none;
+    border-radius: 0;
+  }
+  .order-window form { min-height: 100%; display: flex; flex-direction: column; }
+  .order-window .kd-body { flex: 1; }
+  .order-window .kd-actions .btn { flex: 1; padding: 12px; }
 }
 
 @media (max-width: 420px) {

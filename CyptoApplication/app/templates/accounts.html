@@ -124,7 +124,7 @@
           </td>
           <td class="num text-muted">${NiyamPortal.escapeHtml(a.api_key_masked)}</td>
           <td>${cfg.symbol} · ${cfg.leverage}x <span class="text-muted" style="font-size:11px;">(${cfg.preset_name})</span></td>
-          <td class="num" style="font-weight:600;">${NiyamPortal.fmtUsd(a.cached_balance_usdt)}</td>
+          <td class="num" style="font-weight:600;">${NiyamPortal.fmtInr(a.cached_balance_usdt)}</td>
           <td><span class="pill ${cfg.dry_run ? "pill-neutral" : "pill-blue"}">${cfg.dry_run ? "DRY-RUN" : "LIVE"}</span></td>
           <td><span class="pill ${cfg.bot_enabled ? "pill-green" : "pill-neutral"}">${cfg.bot_enabled ? "RUNNING" : "IDLE"}</span></td>
           <td class="num" style="font-size:11px; color:#9B9B9B;">${a.last_verified_at ? a.last_verified_at.slice(0, 10) : "Unverified"}</td>
@@ -198,7 +198,7 @@
         setTimeout(() => { btn.textContent = "Copy IP"; }, 1800);
       }
     } catch (_) {
-      alert(`Server IP: ${ip}`);
+      NiyamUI.toast(`Copy did not work. Server IP: ${ip}`, "error");
     }
   }
 
@@ -208,23 +208,33 @@
       const res = await NiyamPortal.apiFetch(`/api/accounts/${id}/test-connection`, { method: "POST" });
       if (res.connected && res.signed_api_ok) {
         NiyamPortal.hideIpWhitelistBanner();
-        alert(`Connected! Public API: OK · Signed API: OK · Open positions: ${res.open_positions_count}`);
+        NiyamUI.toast(`Connected. Prices and account access both work. Open positions: ${res.open_positions_count}`, "success");
       } else if (res.error_type === "IP_NOT_WHITELISTED") {
         NiyamPortal.showIpWhitelistBanner();
       } else {
-        alert(`Connection check failed (${res.error_type || "ERROR"}): ${res.detail || "Unknown error"}`);
+        NiyamUI.toast(`Connection check failed: ${res.detail || "Unknown error"}`, "error");
       }
       await renderAccountsTable();
     } catch (err) {
-      alert(err.message);
+      NiyamUI.toast(err.message, "error");
     } finally {
       btn.textContent = "Test API";
     }
   }
 
   async function deleteAcct(id) {
-    if (!confirm("Delete your trading account and its local config?")) return;
-    await NiyamPortal.apiFetch(`/api/accounts/${id}`, { method: "DELETE" });
+    const ok = await NiyamUI.confirm({
+      title: "Delete this trading account?",
+      message: "Its settings and trade history in this portal are deleted for good. Positions on Niyam are not closed.",
+      confirmText: "Delete account",
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await NiyamPortal.apiFetch(`/api/accounts/${id}`, { method: "DELETE" });
+    } catch (err) {
+      NiyamUI.toast(err.message, "error");
+    }
     await renderAccountsTable();
   }
 

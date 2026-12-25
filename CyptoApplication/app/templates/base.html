@@ -8,11 +8,11 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Exo+2:ital,wght@0,700;1,700;1,800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/static/css/zerodha.css?v=4" />
+  <link rel="stylesheet" href="/static/css/zerodha.css?v=5" />
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
   <script src="https://unpkg.com/lightweight-charts@4.2.1/dist/lightweight-charts.standalone.production.js"></script>
 </head>
-<body>
+<body data-pin-idle-seconds="{{ pin_idle_seconds | default(0) }}">
   <!-- ZERODHA KITE TOP HEADER -->
   <header class="kite-header">
     <!-- Left Pinned Ticker Strip (Kite NIFTY / SENSEX style) -->
@@ -85,20 +85,23 @@
   </header>
 
   <!-- ZERODHA KITE TWO-PANE SHELL -->
-  <div id="mobileTickerBar" class="mobile-ticker-bar"></div>
+  <div id="mobileTickerBar" class="mobile-ticker-bar">
+    <button type="button" class="btn btn-outline btn-sm mobile-search-btn" onclick="NiyamPortal.toggleMarketWatch(true)">Search scrips</button>
+    <div id="mobileTickerList" class="mobile-ticker-list"></div>
+  </div>
   <div class="kite-shell">
     <!-- Persistent Left MarketWatch Sidebar -->
-    <aside class="kite-marketwatch">
+    <aside id="marketWatch" class="kite-marketwatch" aria-label="Market watch">
       <div class="mw-search-wrap">
-        <input id="mwSearchInput" type="text" class="mw-search-input" placeholder="Search eg: btcinr, ethinr, solinr..." />
+        <input id="mwSearchInput" type="search" class="mw-search-input" placeholder="Search any scrip: btc, solana, xrp…"
+               role="combobox" aria-label="Search scrips" aria-controls="mwList" aria-expanded="true" autocomplete="off" spellcheck="false" />
+        <button type="button" class="btn btn-outline btn-sm mw-close" onclick="NiyamPortal.toggleMarketWatch(false)">Close</button>
       </div>
-      <div id="mwList" class="mw-list">
-        <!-- Populated dynamically by app.js -->
-      </div>
+      <div id="mwList" class="mw-list" role="listbox" aria-label="Scrips"></div>
       <div class="mw-footer">
         <div style="display:flex; justify-content:space-between; margin-bottom:4px;">
           <span>Niyam Feed</span>
-          <span class="text-green" style="font-weight:600;">Redis Cached</span>
+          <span class="text-green" style="font-weight:600;">Live prices</span>
         </div>
         <div id="mwFleetStatus" class="num" style="color:#9B9B9B;">Bot: IDLE</div>
       </div>
@@ -145,7 +148,11 @@
     </form>
   </aside>
 
-  <script src="/static/js/app.js?v=4"></script>
+  <script src="/static/js/ui.js?v=5"></script>
+  <script src="/static/js/app.js?v=5"></script>
+  <script src="/static/js/marketwatch.js?v=5"></script>
+  <script src="/static/js/order_window.js?v=5"></script>
+  <script src="/static/js/session.js?v=5"></script>
   {% block scripts %}{% endblock %}
 </body>
 </html>

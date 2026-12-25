@@ -18,7 +18,8 @@ class Settings(BaseSettings):
     JWT_SECRET_KEY: str = "dev-only-jwt-secret-change-in-production-32chars"
     ENCRYPTION_MASTER_KEY: str = ""
     SESSION_COOKIE_SECURE: bool = False
-    PIN_TIMEOUT_MINUTES: int = 15
+    # Minutes without real user activity before the PIN is asked again.
+    PIN_IDLE_TIMEOUT_MINUTES: int = 5
 
     DEFAULT_OPERATOR_EMAIL: str = "trader@niyam.internal"
     DEFAULT_OPERATOR_MOBILE: str = "9999999999"

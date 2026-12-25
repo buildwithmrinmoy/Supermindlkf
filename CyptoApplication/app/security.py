@@ -1,5 +1,6 @@
 import base64
 import hashlib
+import secrets
 import time
 from typing import Any, Optional
 
@@ -11,6 +12,7 @@ from cryptography.fernet import Fernet
 from app.config import get_settings
 
 _ph = PasswordHasher()
+SESSION_SECONDS = 86400
 
 
 def _derive_fernet_key(raw_key: str, fallback_secret: str) -> bytes:
@@ -61,8 +63,10 @@ def create_session_token(
     user_id: int,
     pin_verified: bool,
     pin_verified_at: Optional[int] = None,
-    expires_seconds: int = 86400,
+    expires_at: Optional[int] = None,
+    session_id: Optional[str] = None,
 ) -> str:
+    """`pin_verified_at` is the last confirmed activity; `expires_at` is the hard login limit."""
     settings = get_settings()
     now = int(time.time())
     payload: dict[str, Any] = {
@@ -70,7 +74,8 @@ def create_session_token(
         "pin_verified": pin_verified,
         "pin_verified_at": pin_verified_at or (now if pin_verified else 0),
         "iat": now,
-        "exp": now + expires_seconds,
+        "exp": expires_at or now + SESSION_SECONDS,
+        "sid": session_id or secrets.token_hex(8),
     }
     return jwt.encode(payload, settings.JWT_SECRET_KEY, algorithm="HS256")
 
@@ -81,3 +86,11 @@ def decode_session_token(token: str) -> Optional[dict[str, Any]]:
         return jwt.decode(token, settings.JWT_SECRET_KEY, algorithms=["HS256"])
     except jwt.PyJWTError:
         return None
+
+
+def is_pin_unlocked(payload: dict[str, Any]) -> bool:
+    """True while the PIN was entered and the user has been active recently enough."""
+    if not payload.get("pin_verified"):
+        return False
+    idle = int(time.time()) - int(payload.get("pin_verified_at") or 0)
+    return idle <= get_settings().PIN_IDLE_TIMEOUT_MINUTES * 60

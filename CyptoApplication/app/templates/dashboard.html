@@ -26,7 +26,7 @@
         <div class="dash-card-split">
           <div>
             <div id="dashBalance" class="num" style="font-size:26px; font-weight:400; color:#444444; letter-spacing:-0.02em;">₹0.00</div>
-            <div style="font-size:11px; color:#9B9B9B;">Margin available</div>
+            <div style="font-size:11px; color:#9B9B9B;">Margin available <span id="dashBalanceUsd" class="num"></span></div>
           </div>
           <div class="dash-card-sub">
             <div style="display:flex; justify-content:space-between; gap:18px; margin-bottom:4px;">
@@ -72,7 +72,8 @@
         <div>
           <div style="display:flex; align-items:center; gap:10px;">
             <h2 id="chartSymbolTitle" class="card-title num">BTCINR</h2>
-            <span id="chartMarkPrice" style="font-size:15px; font-weight:600;" class="num">₹0.00</span>
+            <span id="chartMarkPrice" style="font-size:15px; font-weight:600;" class="num">--</span>
+            <span id="chartUsdPrice" class="num text-muted"></span>
             <span id="chartFeedSource" class="pill pill-neutral">Live API</span>
           </div>
           <div id="chartMetaSub" class="card-subtitle num">24h High: -- · 24h Low: -- · Funding: --</div>
@@ -174,14 +175,11 @@
             <label for="cfgSymbol" class="form-label">Symbol (INR)</label>
             <select id="cfgSymbol" class="form-select">
               <option value="BTCINR">BTCINR</option>
-              <option value="ETHINR">ETHINR</option>
-              <option value="SOLINR">SOLINR</option>
-              <option value="BNBINR">BNBINR</option>
             </select>
           </div>
           <div class="form-group">
             <label for="cfgQty" class="form-label">Order Qty</label>
-            <input id="cfgQty" type="number" step="0.001" min="0.001" class="form-control num" value="0.01" />
+            <input id="cfgQty" type="number" step="any" min="0" class="form-control num" value="0.01" />
           </div>
         </div>
 
@@ -191,6 +189,7 @@
             <span id="cfgLeverageVal" class="num" style="font-weight:700; color:#4184F3;">5x</span>
           </label>
           <input id="cfgLeverage" type="range" min="1" max="25" value="5" style="width:100%; accent-color:#4184F3;" />
+          <div id="cfgLeverageHint" class="field-hint"></div>
         </div>
 
         <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
@@ -220,7 +219,7 @@
           <input id="cfgDryRun" type="checkbox" checked style="width:16px; height:16px; accent-color:#4184F3;" />
         </div>
 
-        <div id="cfgFeedback" style="font-size:11px; min-height:16px; margin-bottom:8px;"></div>
+        <div id="cfgFeedback" role="status" style="font-size:11px; min-height:16px; margin-bottom:8px;"></div>
 
         <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
           <button type="submit" class="btn btn-outline">Save Config</button>
@@ -234,12 +233,12 @@
       <div class="card-header" style="margin-bottom:10px;">
         <div>
           <h3 class="card-title">Manual Order Execution</h3>
-          <div class="card-subtitle">Immediate cycle or market order</div>
+          <div class="card-subtitle">Opens a window to review the order first</div>
         </div>
       </div>
       <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:8px;">
-        <button type="button" class="btn btn-primary" onclick="submitManualOrder('LONG')">Buy Long</button>
-        <button type="button" class="btn btn-kite" onclick="submitManualOrder('SHORT')">Sell Short</button>
+        <button type="button" class="btn btn-primary" onclick="openTicketOrder('LONG')">Buy Long</button>
+        <button type="button" class="btn btn-kite" onclick="openTicketOrder('SHORT')">Sell Short</button>
       </div>
       <button type="button" class="btn btn-outline btn-sm btn-block" onclick="runOneCycle()">Run 1 Pipeline Cycle Now</button>
     </div>
@@ -250,15 +249,28 @@
 {% block scripts %}
 <script src="/static/js/charts_dashboard.js"></script>
 <script>
+  const $ = (id) => document.getElementById(id);
+  const tone = (v) => (v >= 0 ? "text-green" : "text-red");
   let presetsList = [];
   let selectedExitMode = "TAKE_PROFIT_ONLY";
   let currentSummary = null;
+  let ticketDirty = false; // unsaved edits are never overwritten by a background refresh
+
+  function feedback(text, type = "info") {
+    const colors = { info: "#444444", success: "#2E7D32", error: "#C62828" };
+    $("cfgFeedback").style.color = colors[type];
+    $("cfgFeedback").textContent = text;
+  }
+
+  function markDirty() {
+    ticketDirty = true;
+    feedback("Unsaved changes");
+  }
 
   async function loadPresets() {
     const res = await NiyamPortal.apiFetch("/api/bot/presets");
     presetsList = res.presets || [];
-    const sel = document.getElementById("cfgPreset");
-    sel.innerHTML = presetsList
+    $("cfgPreset").innerHTML = presetsList
       .map((p) => `<option value="${p.id}">${p.name} (${p.leverage}x · ${p.cooldown_seconds}s)</option>`)
       .join("");
   }
@@ -270,38 +282,162 @@
     });
   }
 
+  function fillSymbolOptions() {
+    const sel = $("cfgSymbol");
+    const keep = sel.value;
+    const symbols = Object.keys(NiyamPortal.contracts).sort();
+    if (!symbols.length) return;
+    sel.innerHTML = symbols.map((s) => `<option value="${s}">${s}</option>`).join("");
+    setTicketSymbol(keep);
+  }
+
+  function setTicketSymbol(symbol) {
+    const sel = $("cfgSymbol");
+    if (!Array.from(sel.options).some((o) => o.value === symbol)) {
+      sel.add(new Option(symbol, symbol));
+    }
+    sel.value = symbol;
+    applyContractLimits();
+  }
+
+  // Leverage and quantity limits always follow the selected contract.
+  function applyContractLimits() {
+    const symbol = $("cfgSymbol").value;
+    const c = NiyamPortal.contractOf(symbol);
+    const lev = $("cfgLeverage");
+    if (c) {
+      lev.max = c.max_leverage;
+      $("cfgQty").step = c.qty_step;
+      $("cfgQty").min = c.min_qty;
+    }
+    showLeverage();
+  }
+
+  function showLeverage() {
+    const symbol = $("cfgSymbol").value;
+    const lev = Number($("cfgLeverage").value);
+    const c = NiyamPortal.contractOf(symbol);
+    $("cfgLeverageVal").textContent = `${lev}x`;
+    const hint = $("cfgLeverageHint");
+    const limit = c ? `Niyam allows up to ${c.max_leverage}x on ${symbol}.` : "";
+    hint.classList.toggle("text-red", lev > 10);
+    hint.textContent =
+      lev > 10 && c
+        ? `High risk: fees alone take ${(2 * c.taker_fee_rate * lev * 100).toFixed(1)}% of margin per trade. ${limit}`
+        : limit;
+  }
+
+  // Quantity of one coin makes no sense for another, so a new symbol gets its own default.
+  function defaultQuantity(symbol) {
+    const tick = NiyamPortal.watchlistData[symbol];
+    return OrderWindow.minQuantity(NiyamPortal.contractOf(symbol), tick && tick.markPrice);
+  }
+
+  function useSymbolInTicket(symbol) {
+    const saved = currentSummary && currentSummary.active_account;
+    if ($("cfgSymbol").value === symbol) return;
+    setTicketSymbol(symbol);
+    const qty = saved && saved.symbol === symbol ? saved.order_quantity : defaultQuantity(symbol);
+    if (qty) $("cfgQty").value = qty;
+    markDirty();
+  }
+
   document.querySelectorAll(".seg-btn[data-exit]").forEach((btn) => {
-    btn.addEventListener("click", () => setExitModeUI(btn.dataset.exit));
+    btn.addEventListener("click", () => {
+      setExitModeUI(btn.dataset.exit);
+      markDirty();
+    });
   });
 
-  document.getElementById("cfgPreset").addEventListener("change", (e) => {
+  $("cfgPreset").addEventListener("change", (e) => {
     const p = presetsList.find((x) => x.id === e.target.value);
     if (!p) return;
-    document.getElementById("cfgSymbol").value = p.symbol;
-    document.getElementById("cfgLeverage").value = p.leverage;
-    document.getElementById("cfgLeverageVal").textContent = p.leverage + "x";
-    document.getElementById("cfgQty").value = p.order_quantity;
-    document.getElementById("cfgCooldown").value = p.cooldown_seconds;
-    document.getElementById("cfgLmax").value = p.max_consecutive_losses;
-    document.getElementById("cfgDryRun").checked = p.dry_run;
+    setTicketSymbol(p.symbol);
+    $("cfgLeverage").value = p.leverage;
+    $("cfgQty").value = p.order_quantity;
+    $("cfgCooldown").value = p.cooldown_seconds;
+    $("cfgLmax").value = p.max_consecutive_losses;
     setExitModeUI(p.exit_mode);
+    showLeverage();
+    NiyamPortal.selectSymbol(p.symbol);
   });
 
-  document.getElementById("cfgLeverage").addEventListener("input", (e) => {
-    document.getElementById("cfgLeverageVal").textContent = e.target.value + "x";
+  $("cfgSymbol").addEventListener("change", (e) => {
+    const symbol = e.target.value;
+    applyContractLimits();
+    const qty = defaultQuantity(symbol);
+    if (qty) $("cfgQty").value = qty;
+    NiyamPortal.selectSymbol(symbol);
   });
+  $("cfgLeverage").addEventListener("input", showLeverage);
+  $("botConfigForm").addEventListener("input", markDirty);
+  $("botConfigForm").addEventListener("change", markDirty);
 
-  document.getElementById("toggleEmaOverlay").addEventListener("change", () => {
-    refreshPriceChart();
-  });
+  $("toggleEmaOverlay").addEventListener("change", () => refreshPriceChart());
 
-  async function refreshPriceChart(overrideSym = null) {
-    const acct = NiyamPortal.getActiveAccount();
-    const sym = overrideSym || document.getElementById("cfgSymbol").value || (acct && acct.bot_config.symbol) || "BTCINR";
-    const klines = await NiyamPortal.apiFetch(`/api/market/klines/${sym}?interval=1m&limit=80`);
-    const showEma = document.getElementById("toggleEmaOverlay").checked;
-    document.getElementById("chartSymbolTitle").textContent = sym;
-    DashboardCharts.updatePriceChart(klines, showEma);
+  function chartSymbol() {
+    return NiyamPortal.chartSymbol || (currentSummary ? currentSummary.active_account.symbol : "BTCINR");
+  }
+
+  async function refreshPriceChart() {
+    const sym = chartSymbol();
+    renderChartHeader();
+    try {
+      const klines = await NiyamPortal.apiFetch(`/api/market/klines/${sym}?interval=1m&limit=80`);
+      if (sym !== chartSymbol()) return; // another scrip was picked meanwhile
+      DashboardCharts.updatePriceChart(klines, $("toggleEmaOverlay").checked);
+    } catch (err) {
+      NiyamUI.toast(`Chart for ${sym}: ${err.message}`, "error");
+    }
+  }
+
+  function fundingText(rate) {
+    return rate === null || rate === undefined ? "--" : `${(rate * 100).toFixed(4)}%`;
+  }
+
+  function renderChartHeader() {
+    const sym = chartSymbol();
+    const live = NiyamPortal.watchlistData[sym];
+    const summary = currentSummary && currentSummary.active_account.symbol === sym ? currentSummary.ticker : null;
+    const t = live || summary;
+    const price = (v) => "₹" + NiyamPortal.fmtPrice(v, sym);
+    $("chartSymbolTitle").textContent = sym;
+    $("chartMarkPrice").textContent = t ? price(t.markPrice) : "--";
+    $("chartUsdPrice").textContent = t ? NiyamPortal.fmtUsd(t.markPrice) : "";
+    const parts = [];
+    if (summary) parts.push(`24h High: ${price(summary.highPrice)}`, `24h Low: ${price(summary.lowPrice)}`);
+    if (t) parts.push(`24h: ${t.priceChangePercent >= 0 ? "+" : ""}${t.priceChangePercent.toFixed(2)}%`);
+    parts.push(`Funding: ${fundingText(t ? t.fundingRate : null)}`);
+    $("chartMetaSub").textContent = parts.join(" · ");
+  }
+
+  function syncTicket(a) {
+    $("cfgPreset").value = a.preset_name;
+    setTicketSymbol(a.symbol);
+    $("cfgQty").value = a.order_quantity;
+    $("cfgLeverage").value = a.leverage;
+    $("cfgCooldown").value = a.cooldown_seconds;
+    $("cfgLmax").value = a.max_consecutive_losses;
+    $("cfgDryRun").checked = a.dry_run;
+    setExitModeUI(a.exit_mode);
+    showLeverage();
+  }
+
+  function renderStage1(s1) {
+    const ind = s1.indicators || {};
+    $("s1ReasonText").textContent = `Reason: ${s1.reason}`;
+    $("s1ScorePill").textContent = `LONG ${s1.scores.long}/5 · SHORT ${s1.scores.short}/5`;
+    const decPill = $("s1DecisionPill");
+    decPill.textContent = s1.decision;
+    decPill.className =
+      s1.decision === "LONG" ? "pill pill-green" : s1.decision === "SHORT" ? "pill pill-red" : "pill pill-neutral";
+    $("mSpread").textContent =
+      ind.spread_pct !== null ? `${ind.spread_pct >= 0 ? "+" : ""}${ind.spread_pct.toFixed(3)}%` : "--";
+    $("mEmas").textContent =
+      ind.ema_9 ? `EMA9 ₹${NiyamPortal.fmtPrice(ind.ema_9)} / EMA21 ₹${NiyamPortal.fmtPrice(ind.ema_21)}` : "Warm-up < 21";
+    $("mRsi").textContent = ind.rsi_14 !== null ? ind.rsi_14.toFixed(1) : "--";
+    $("mRange").textContent = ind.range_r !== null ? ind.range_r.toFixed(2) : "--";
+    $("mFunding").textContent = fundingText(currentSummary.ticker.fundingRate);
   }
 
   async function loadDashboard() {
@@ -309,190 +445,168 @@
     if (!acctId) return;
     const data = await NiyamPortal.apiFetch(`/api/dashboard/summary?account_id=${acctId}`);
     currentSummary = data;
+    NiyamPortal.usdInr = data.usd_inr || NiyamPortal.usdInr;
     const a = data.active_account;
-    const s1 = data.stage1;
-    const ind = s1.indicators || {};
 
-    document.getElementById("kiteGreetingAcct").textContent = a.label;
-    document.getElementById("kiteHdrSymbol").textContent = a.symbol;
+    $("kiteGreetingAcct").textContent = a.label;
+    $("kiteHdrSymbol").textContent = a.symbol;
 
-    // Top balance & margin blocks (INR)
-    document.getElementById("dashBalance").textContent = NiyamPortal.fmtInr(a.balance_usdt);
-    document.getElementById("dashMarginSub").textContent = NiyamPortal.fmtInr(a.allocated_margin);
+    $("dashBalance").textContent = NiyamPortal.fmtInr(a.free_margin);
+    $("dashBalanceUsd").textContent = NiyamPortal.fmtUsd(a.free_margin);
+    $("dashMarginSub").textContent = NiyamPortal.fmtInr(a.allocated_margin);
+    $("dashUnrealized").textContent = NiyamPortal.fmtInr(a.unrealized_pnl, true);
+    $("dashUnrealized").className = `num ${tone(a.unrealized_pnl)}`;
+    const count = data.open_positions.filter((p) => p.is_dry_run === a.dry_run).length;
+    $("dashOpenCount").textContent =
+      `${count} open ${a.dry_run ? "dry-run" : "live"} position${count === 1 ? "" : "s"}` +
+      (a.unpriced_positions ? ` · ${a.unpriced_positions} without a live price` : "");
 
-    const uEl = document.getElementById("dashUnrealized");
-    uEl.textContent = NiyamPortal.fmtInr(a.unrealized_pnl, true);
-    uEl.className = `num ${a.unrealized_pnl >= 0 ? "text-green" : "text-red"}`;
-    document.getElementById("dashOpenCount").textContent = `${data.open_positions.length} open position(s)`;
-
-    const nEl = document.getElementById("dash7dNet");
     const net7d = data.kpis_7d.net_pnl || 0;
-    nEl.textContent = NiyamPortal.fmtInr(net7d, true);
-    nEl.className = `num ${net7d >= 0 ? "text-green" : "text-red"}`;
-    document.getElementById("dashWinRate").textContent = `Win Rate: ${data.kpis_7d.win_rate_pct}% (${data.kpis_7d.total_trades} trades)`;
-
-    document.getElementById("dashCircuit").textContent = `${a.l_consecutive} / ${a.max_consecutive_losses}`;
-    document.getElementById("dashCooldown").textContent =
+    $("dash7dNet").textContent = NiyamPortal.fmtInr(net7d, true);
+    $("dash7dNet").className = `num ${tone(net7d)}`;
+    $("dashWinRate").textContent = `Win Rate: ${data.kpis_7d.win_rate_pct}% (${data.kpis_7d.total_trades} trades)`;
+    $("dashCircuit").textContent = `${a.l_consecutive} / ${a.max_consecutive_losses}`;
+    $("dashCooldown").textContent =
       a.cooldown_remaining > 0 ? `${a.cooldown_remaining}s left` : `Ready (${a.cooldown_seconds}s)`;
 
-    // Chart header (INR)
-    document.getElementById("chartSymbolTitle").textContent = a.symbol;
-    document.getElementById("chartMarkPrice").textContent = "₹" + NiyamPortal.fmtPrice(data.ticker.markPrice);
-    document.getElementById("chartFeedSource").textContent = "Niyam Live";
-    document.getElementById("chartMetaSub").textContent =
-      `24h High: ₹${NiyamPortal.fmtPrice(data.ticker.highPrice)} · 24h Low: ₹${NiyamPortal.fmtPrice(data.ticker.lowPrice)} · Funding: ${(Number(data.ticker.fundingRate || 0) * 100).toFixed(4)}%`;
+    renderStage1(data.stage1);
+    $("cfgAcctSubtitle").textContent = `${a.label} (${a.api_key_masked})`;
+    if (!ticketDirty) syncTicket(a);
 
-    // Stage 1 breakdown
-    document.getElementById("s1ReasonText").textContent = `Reason: ${s1.reason}`;
-    document.getElementById("s1ScorePill").textContent = `LONG ${s1.scores.long}/5 · SHORT ${s1.scores.short}/5`;
-    const decPill = document.getElementById("s1DecisionPill");
-    decPill.textContent = s1.decision;
-    decPill.className =
-      s1.decision === "LONG" ? "pill pill-green" : s1.decision === "SHORT" ? "pill pill-red" : "pill pill-neutral";
-
-    document.getElementById("mSpread").textContent =
-      ind.spread_pct !== null ? `${ind.spread_pct >= 0 ? "+" : ""}${ind.spread_pct.toFixed(3)}%` : "--";
-    document.getElementById("mEmas").textContent =
-      ind.ema_9 ? `EMA9 ₹${NiyamPortal.fmtPrice(ind.ema_9)} / EMA21 ₹${NiyamPortal.fmtPrice(ind.ema_21)}` : "Warm-up < 21";
-    document.getElementById("mRsi").textContent = ind.rsi_14 !== null ? ind.rsi_14.toFixed(1) : "--";
-    document.getElementById("mRange").textContent = ind.range_r !== null ? ind.range_r.toFixed(2) : "--";
-    document.getElementById("mFunding").textContent = `${(Number(ind.funding_rate || 0) * 100).toFixed(4)}%`;
-
-    // Sync Right Ticket
-    document.getElementById("cfgAcctSubtitle").textContent = `${a.label} (${a.api_key_masked})`;
-    document.getElementById("cfgPreset").value = a.preset_name;
-    const symSel = document.getElementById("cfgSymbol");
-    if (!Array.from(symSel.options).some((o) => o.value === a.symbol)) {
-      const opt = document.createElement("option");
-      opt.value = a.symbol;
-      opt.textContent = a.symbol;
-      symSel.appendChild(opt);
-    }
-    symSel.value = a.symbol;
-    document.getElementById("cfgQty").value = a.order_quantity;
-    document.getElementById("cfgLeverage").value = a.leverage;
-    document.getElementById("cfgLeverageVal").textContent = a.leverage + "x";
-    document.getElementById("cfgCooldown").value = a.cooldown_seconds;
-    document.getElementById("cfgLmax").value = a.max_consecutive_losses;
-    document.getElementById("cfgDryRun").checked = a.dry_run;
-    setExitModeUI(a.exit_mode);
-
-    const badge = document.getElementById("cfgStatusBadge");
-    const toggleBtn = document.getElementById("toggleBotBtn");
-    if (a.bot_enabled) {
-      badge.className = "pill pill-green";
-      badge.textContent = "RUNNING";
-      toggleBtn.className = "btn btn-kite";
-      toggleBtn.textContent = "Stop Bot";
-    } else {
-      badge.className = "pill pill-neutral";
-      badge.textContent = "IDLE";
-      toggleBtn.className = "btn btn-primary";
-      toggleBtn.textContent = "Start Bot";
-    }
+    $("cfgStatusBadge").className = `pill ${a.bot_enabled ? "pill-green" : "pill-neutral"}`;
+    $("cfgStatusBadge").textContent = a.bot_enabled ? "RUNNING" : "IDLE";
+    $("toggleBotBtn").className = `btn ${a.bot_enabled ? "btn-kite" : "btn-primary"}`;
+    $("toggleBotBtn").textContent = a.bot_enabled ? "Stop Bot" : "Start Bot";
 
     DashboardCharts.renderAllocationDonut("dashAllocDonut", data.allocation_slices);
     DashboardCharts.render7DayPnlBar("dash7dBar", data.daily_pnl_7d);
-    if (data.klines) {
-      const showEma = document.getElementById("toggleEmaOverlay").checked;
-      DashboardCharts.updatePriceChart(data.klines, showEma);
-    } else {
-      await refreshPriceChart();
-    }
+    renderChartHeader();
   }
 
-  async function saveBotConfig(enableOverride = null) {
-    const acctId = NiyamPortal.activeAccountId;
-    const fb = document.getElementById("cfgFeedback");
-    fb.textContent = "";
-    const payload = {
-      preset_name: document.getElementById("cfgPreset").value,
-      symbol: document.getElementById("cfgSymbol").value,
-      leverage: parseInt(document.getElementById("cfgLeverage").value, 10),
-      order_quantity: parseFloat(document.getElementById("cfgQty").value),
-      cooldown_seconds: parseInt(document.getElementById("cfgCooldown").value, 10),
-      max_consecutive_losses: parseInt(document.getElementById("cfgLmax").value, 10),
-      exit_mode: selectedExitMode,
-      dry_run: document.getElementById("cfgDryRun").checked,
-    };
-    if (enableOverride !== null) payload.bot_enabled = enableOverride;
+  // Background refresh: a failure keeps the last numbers and never interrupts the user.
+  function refreshQuietly() {
+    return loadDashboard().catch(() => {});
+  }
 
+  async function saveBotConfig(startBot = false) {
+    const dryRun = $("cfgDryRun").checked;
+    const saved = currentSummary && currentSummary.active_account;
+    const goingLive = !dryRun && (!saved || saved.dry_run);
+    if (!dryRun && (goingLive || startBot)) {
+      const ok = await NiyamUI.confirm({
+        title: startBot ? "Start the bot with real money?" : "Switch to LIVE trading?",
+        message: `The bot and manual orders on this account will place real orders on Niyam: ${$("cfgQty").value} ${$("cfgSymbol").value} at ${$("cfgLeverage").value}x.`,
+        confirmText: "Yes, trade live",
+        danger: true,
+      });
+      if (!ok) return;
+    }
+    const payload = {
+      preset_name: $("cfgPreset").value,
+      symbol: $("cfgSymbol").value,
+      leverage: parseInt($("cfgLeverage").value, 10),
+      order_quantity: parseFloat($("cfgQty").value),
+      cooldown_seconds: parseInt($("cfgCooldown").value, 10),
+      max_consecutive_losses: parseInt($("cfgLmax").value, 10),
+      exit_mode: selectedExitMode,
+      dry_run: dryRun,
+      confirm_live: goingLive,
+    };
+    if (startBot) payload.bot_enabled = true;
     try {
-      await NiyamPortal.apiFetch(`/api/bot/${acctId}/config`, {
+      await NiyamPortal.apiFetch(`/api/bot/${NiyamPortal.activeAccountId}/config`, {
         method: "PUT",
         body: JSON.stringify(payload),
       });
-      fb.style.color = "#4CAF50";
-      fb.textContent = "Configuration saved.";
+      ticketDirty = false;
+      feedback(startBot ? "Saved. Bot started." : "Settings saved.", "success");
       await NiyamPortal.loadAccounts();
       await loadDashboard();
     } catch (err) {
-      fb.style.color = "#DF514C";
-      fb.textContent = err.message;
+      feedback(err.message, "error");
     }
   }
 
-  document.getElementById("botConfigForm").addEventListener("submit", (e) => {
+  $("botConfigForm").addEventListener("submit", (e) => {
     e.preventDefault();
-    saveBotConfig(null);
+    saveBotConfig();
   });
 
-  document.getElementById("toggleBotBtn").addEventListener("click", async () => {
-    const isRunning = currentSummary && currentSummary.active_account.bot_enabled;
-    await saveBotConfig(!isRunning);
-  });
-
-  async function submitManualOrder(side) {
-    const acctId = NiyamPortal.activeAccountId;
-    const sym = document.getElementById("cfgSymbol").value;
-    const qty = parseFloat(document.getElementById("cfgQty").value);
-    const lev = parseInt(document.getElementById("cfgLeverage").value, 10);
-    const fb = document.getElementById("cfgFeedback");
-    if (!confirm(`Submit manual ${side} order for ${qty} ${sym} at ${lev}x?`)) return;
+  $("toggleBotBtn").addEventListener("click", async () => {
+    if (!(currentSummary && currentSummary.active_account.bot_enabled)) return saveBotConfig(true);
+    // Stopping must always work, even if the ticket holds invalid edits.
     try {
-      const res = await NiyamPortal.apiFetch("/api/bot/manual-order", {
-        method: "POST",
-        body: JSON.stringify({ account_id: acctId, symbol: sym, side, quantity: qty, leverage: lev }),
-      });
-      fb.style.color = "#4CAF50";
-      fb.textContent = `Opened ${res.side} @ ₹${NiyamPortal.fmtPrice(res.entry_price)}`;
+      await NiyamPortal.apiFetch(`/api/bot/${NiyamPortal.activeAccountId}/stop`, { method: "POST" });
+      feedback("Bot stopped. Open positions are not closed.", "success");
+      await NiyamPortal.loadAccounts();
       await loadDashboard();
     } catch (err) {
-      fb.style.color = "#DF514C";
-      fb.textContent = err.message;
+      feedback(err.message, "error");
     }
+  });
+
+  function openTicketOrder(side) {
+    OrderWindow.open({
+      symbol: $("cfgSymbol").value,
+      side,
+      quantity: parseFloat($("cfgQty").value) || undefined,
+      leverage: parseInt($("cfgLeverage").value, 10),
+    });
   }
 
   async function runOneCycle() {
-    const acctId = NiyamPortal.activeAccountId;
-    const fb = document.getElementById("cfgFeedback");
+    const saved = currentSummary && currentSummary.active_account;
+    if (saved && !saved.dry_run) {
+      const ok = await NiyamUI.confirm({
+        title: "Run one live cycle?",
+        message: "LIVE mode is on. If the signal is strong enough, this places a real order.",
+        confirmText: "Yes, run it",
+        danger: true,
+      });
+      if (!ok) return;
+    }
     try {
-      const res = await NiyamPortal.apiFetch(`/api/bot/${acctId}/run-once`, { method: "POST" });
-      fb.style.color = "#444444";
-      fb.textContent = `Cycle result: ${res.action} (${res.stage1.reason})`;
+      const res = await NiyamPortal.apiFetch(`/api/bot/${NiyamPortal.activeAccountId}/run-once`, { method: "POST" });
+      feedback(`Cycle result: ${res.action} (${res.stage1.reason})`);
       await loadDashboard();
     } catch (err) {
-      fb.style.color = "#DF514C";
-      fb.textContent = err.message;
+      feedback(err.message, "error");
     }
   }
 
+  window.addEventListener("niyam:contracts", fillSymbolOptions);
   window.addEventListener("niyam:ready", async () => {
     DashboardCharts.initPriceChart("lwPriceChart");
-    await Promise.all([loadPresets(), loadDashboard()]);
-  });
-  window.addEventListener("niyam:marketTick", (e) => {
-    const tickers = e.detail || {};
-    const sym = document.getElementById("chartSymbolTitle")?.textContent;
-    const t = sym && tickers[sym];
-    if (t && t.markPrice) {
-      document.getElementById("chartMarkPrice").textContent = "₹" + NiyamPortal.fmtPrice(t.markPrice);
-      document.getElementById("chartMetaSub").textContent =
-        `24h High: ₹${NiyamPortal.fmtPrice(t.highPrice)} · 24h Low: ₹${NiyamPortal.fmtPrice(t.lowPrice)} · Funding: ${(Number(t.fundingRate || 0) * 100).toFixed(4)}%`;
+    fillSymbolOptions();
+    try {
+      await loadPresets();
+      await loadDashboard();
+    } catch (err) {
+      NiyamUI.toast(err.message, "error");
     }
+    const wanted = new URLSearchParams(location.search).get("symbol");
+    if (wanted && NiyamPortal.contractOf(wanted)) NiyamPortal.selectSymbol(wanted);
+    else await refreshPriceChart();
+
+    setInterval(() => {
+      if (document.hidden) return;
+      const socketLive = NiyamPortal.ws && NiyamPortal.ws.readyState === WebSocket.OPEN;
+      if (!socketLive || !currentSummary || !currentSummary.active_account.bot_enabled) refreshQuietly();
+    }, 15000);
+    setInterval(() => {
+      if (!document.hidden) refreshPriceChart();
+    }, 10000);
   });
-  window.addEventListener("niyam:accountChanged", loadDashboard);
-  window.addEventListener("niyam:botTick", loadDashboard);
-  window.addEventListener("niyam:symbolSelected", (e) => refreshPriceChart(e.detail.symbol));
+  window.addEventListener("niyam:marketTick", renderChartHeader);
+  window.addEventListener("niyam:accountChanged", () => {
+    ticketDirty = false;
+    loadDashboard().catch((err) => NiyamUI.toast(err.message, "error"));
+  });
+  window.addEventListener("niyam:ordersChanged", refreshQuietly);
+  window.addEventListener("niyam:botTick", refreshQuietly);
+  window.addEventListener("niyam:symbolSelected", (e) => {
+    useSymbolInTicket(e.detail.symbol);
+    refreshPriceChart();
+  });
 </script>
 {% endblock %}

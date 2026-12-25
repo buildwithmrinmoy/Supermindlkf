@@ -3,7 +3,7 @@ import asyncio
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
 from app.dependencies import SESSION_COOKIE_NAME
-from app.security import decode_session_token
+from app.security import decode_session_token, is_pin_unlocked
 from app.services.scheduler import bot_scheduler
 
 router = APIRouter(tags=["websocket"])
@@ -13,7 +13,7 @@ router = APIRouter(tags=["websocket"])
 async def websocket_stream(websocket: WebSocket):
     token = websocket.cookies.get(SESSION_COOKIE_NAME)
     payload = decode_session_token(token) if token else None
-    if not payload or not payload.get("pin_verified"):
+    if not payload or not is_pin_unlocked(payload):
         await websocket.close(code=4401)
         return
 

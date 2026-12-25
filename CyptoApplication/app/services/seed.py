@@ -26,7 +26,7 @@ async def bootstrap_initial_data(db: AsyncSession) -> None:
             mobile=settings.DEFAULT_OPERATOR_MOBILE,
             password_hash=hash_secret(settings.DEFAULT_OPERATOR_PASSWORD),
             pin_hash=hash_secret(settings.DEFAULT_OPERATOR_PIN),
-            pin_timeout_minutes=settings.PIN_TIMEOUT_MINUTES,
+            pin_timeout_minutes=settings.PIN_IDLE_TIMEOUT_MINUTES,
         )
         db.add(operator)
         await db.flush()

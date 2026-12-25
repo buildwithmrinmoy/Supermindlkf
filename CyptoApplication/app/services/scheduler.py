@@ -181,7 +181,8 @@ class MarketFeedService:
             for sym in targets
             if sym in snapshot
         }
-        missing = [sym for sym in targets if sym not in out]
+        # Per-symbol calls are only a fallback; a few at most, to stay in the rate limit.
+        missing = [sym for sym in targets if sym not in out][:4]
         results = await asyncio.gather(
             *(self.get_ticker_cached(s) for s in missing),
             return_exceptions=True,

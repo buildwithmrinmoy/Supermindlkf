@@ -131,6 +131,20 @@ class AccountRuntimeState(Base):
     account: Mapped["TradingAccount"] = relationship(back_populates="runtime_state")
 
 
+class UserPreference(Base):
+    """Per-user display settings. Kept in its own table so create_all can add it."""
+
+    __tablename__ = "user_preferences"
+
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    data: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, onupdate=utc_now
+    )
+
+
 class StrategySignal(Base):
     __tablename__ = "strategy_signals"
 

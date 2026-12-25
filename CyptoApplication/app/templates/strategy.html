@@ -113,7 +113,7 @@
           <td><span class="pill ${cls}">${s.decision}</span></td>
           <td style="font-size:11px;">${s.reason}</td>
           <td class="num">${s.s_long}/5 · ${s.s_short}/5</td>
-          <td class="num">₹${NiyamPortal.fmtPrice(s.price)}</td>
+          <td class="num">${s.symbol.endsWith("USDT") ? "$" : "₹"}${NiyamPortal.fmtPrice(s.price, s.symbol)}</td>
           <td class="num">${s.spread_pct !== null ? s.spread_pct.toFixed(3) + "%" : "--"}</td>
           <td class="num">${s.rsi_14 !== null ? s.rsi_14.toFixed(1) : "--"}</td>
           <td class="num">${s.range_r !== null ? s.range_r.toFixed(2) : "--"}</td>
@@ -122,23 +122,57 @@
       .join("");
   }
 
-  async function toggleBot(id, enable) {
-    await NiyamPortal.apiFetch(`/api/bot/${id}/${enable ? "start" : "stop"}`, { method: "POST" });
-    await loadFleet();
-  }
-
-  async function runOnce(id) {
-    await NiyamPortal.apiFetch(`/api/bot/${id}/run-once`, { method: "POST" });
+  // Runs an action, shows any failure, then redraws the page.
+  async function act(work) {
+    try {
+      await work();
+    } catch (err) {
+      NiyamUI.toast(err.message, "error");
+    }
     await Promise.all([loadFleet(), loadSignals()]);
   }
 
-  async function bulkAction(action) {
-    if (!confirm(`Execute ${action} across all accounts?`)) return;
-    await NiyamPortal.apiFetch("/api/bot/bulk-action", {
-      method: "POST",
-      body: JSON.stringify({ action }),
+  // Live accounts trade real money, so starting or running them is always confirmed.
+  async function confirmLive(accounts, title) {
+    const live = accounts.filter((a) => a.bot_config && !a.bot_config.dry_run);
+    if (!live.length) return true;
+    return NiyamUI.confirm({
+      title,
+      message: `LIVE mode is on for ${live.map((a) => a.label).join(", ")}. The bot can place real orders.`,
+      confirmText: "Yes, trade live",
+      danger: true,
     });
-    await loadFleet();
+  }
+
+  async function toggleBot(id, enable) {
+    const acct = NiyamPortal.accounts.filter((a) => a.id === id);
+    if (enable && !(await confirmLive(acct, "Start the live bot?"))) return;
+    await act(() => NiyamPortal.apiFetch(`/api/bot/${id}/${enable ? "start" : "stop"}`, { method: "POST" }));
+  }
+
+  async function runOnce(id) {
+    const acct = NiyamPortal.accounts.filter((a) => a.id === id);
+    if (!(await confirmLive(acct, "Run one live cycle?"))) return;
+    await act(() => NiyamPortal.apiFetch(`/api/bot/${id}/run-once`, { method: "POST" }));
+  }
+
+  async function bulkAction(action) {
+    const labels = {
+      START_ALL: "Start all bots",
+      STOP_ALL: "Stop all bots",
+      FORCE_DRY_RUN: "Switch all to Dry-Run",
+      RESET_CIRCUIT_BREAKERS: "Reset all loss counters",
+    };
+    const ok = await NiyamUI.confirm({
+      title: `${labels[action]}?`,
+      message: "This applies to all your accounts.",
+      confirmText: labels[action],
+    });
+    if (!ok) return;
+    if (action === "START_ALL" && !(await confirmLive(NiyamPortal.accounts, "Start live bots?"))) return;
+    await act(() =>
+      NiyamPortal.apiFetch("/api/bot/bulk-action", { method: "POST", body: JSON.stringify({ action }) })
+    );
   }
 
   window.addEventListener("niyam:ready", async () => {

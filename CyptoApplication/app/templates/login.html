@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Exo+2:ital,wght@0,700;1,700;1,800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/static/css/zerodha.css" />
+  <link rel="stylesheet" href="/static/css/zerodha.css?v=5" />
 </head>
 <body>
   <div class="kite-auth-page">
@@ -107,6 +107,19 @@
     const pinError = document.getElementById("pinError");
     const loginError = document.getElementById("loginError");
 
+    // Page to return to after unlocking. Only paths on this site are followed.
+    function nextPage() {
+      const raw = new URLSearchParams(location.search).get("next");
+      if (!raw) return null;
+      try {
+        const url = new URL(raw, location.origin);
+        const safe = url.origin === location.origin && !/^\/(login|api)\b/.test(url.pathname);
+        return safe ? url.pathname + url.search : null;
+      } catch (_) {
+        return null;
+      }
+    }
+
     function focusFirstPin() {
       if (pinBoxes[0]) pinBoxes[0].focus();
     }
@@ -161,7 +174,7 @@
           focusFirstPin();
           return;
         }
-        window.location.href = data.redirect || "/";
+        window.location.href = nextPage() || data.redirect || "/";
       } catch (_) {
         pinError.textContent = "Verification error";
       }

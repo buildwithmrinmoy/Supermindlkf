@@ -22,13 +22,29 @@ async def get_watchlist(
         if symbols
         else WATCHLIST_INR_SYMBOLS
     )
-    tickers = await bot_scheduler.market.get_watchlist_cached(sym_list)
+    tickers = await bot_scheduler.market.get_watchlist_cached(sym_list[:80])
     if not tickers:
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail="Unable to fetch live market data from Niyam Exchange",
         )
-    return {"currency": "INR", "tickers": tickers}
+    return {
+        "currency": "INR",
+        "tickers": tickers,
+        "usd_inr": await bot_scheduler.market.get_usd_inr_rate(),
+    }
+
+
+@router.get("/contracts")
+async def list_contracts(_: User = Depends(require_pin_unlocked)):
+    """Every INR scrip Niyam lists, with its order limits."""
+    specs = await bot_scheduler.contracts.list_inr()
+    if not specs:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Unable to load the scrip list from Niyam Exchange",
+        )
+    return {"contracts": [s.to_public_dict() for s in specs]}
 
 
 @router.get("/ticker/{symbol}")

@@ -16,9 +16,11 @@ from app.dependencies import (
 from app.models import AccountRuntimeState, BotConfig, TradingAccount, User
 from app.schemas import LoginRequest, PinUpdateRequest, PinVerifyRequest, RegisterRequest
 from app.security import (
+    SESSION_SECONDS,
     create_session_token,
     encrypt_api_credential,
     hash_secret,
+    is_pin_unlocked,
     mask_api_key,
     verify_secret,
 )
@@ -27,7 +29,9 @@ from app.services.redis_cache import redis_cache
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
 
-def _set_session_cookie(response: Response, token: str) -> None:
+def _set_session_cookie(
+    response: Response, token: str, max_age: int = SESSION_SECONDS
+) -> None:
     settings = get_settings()
     response.set_cookie(
         key=SESSION_COOKIE_NAME,
@@ -35,8 +39,12 @@ def _set_session_cookie(response: Response, token: str) -> None:
         httponly=True,
         samesite="lax",
         secure=settings.SESSION_COOKIE_SECURE,
-        max_age=86400,
+        max_age=max_age,
     )
+
+
+def _lock_key(session_id: str) -> str:
+    return f"session:locked:{session_id}"
 
 
 @router.post("/login")
@@ -84,7 +92,7 @@ async def register(
         mobile=mobile,
         password_hash=hash_secret(payload.password),
         pin_hash=hash_secret(payload.pin),
-        pin_timeout_minutes=settings.PIN_TIMEOUT_MINUTES,
+        pin_timeout_minutes=settings.PIN_IDLE_TIMEOUT_MINUTES,
     )
     db.add(user)
     await db.commit()
@@ -135,10 +143,40 @@ async def lock_pin_session(
     response: Response,
     auth_ctx: tuple[User, dict] = Depends(get_authenticated_user),
 ):
-    user, _ = auth_ctx
+    user, payload = auth_ctx
+    if payload.get("sid"):
+        # Stops an activity call already in flight from unlocking the session again.
+        await redis_cache.set_json(
+            _lock_key(payload["sid"]), True, ttl_seconds=SESSION_SECONDS
+        )
     token = create_session_token(user_id=user.id, pin_verified=False)
     _set_session_cookie(response, token)
     return {"status": "locked"}
+
+
+@router.post("/activity")
+async def record_activity(
+    response: Response,
+    auth_ctx: tuple[User, dict] = Depends(get_authenticated_user),
+):
+    """Restart the idle timer. The browser calls this only after real user input.
+
+    The 24-hour login limit is kept, so activity can never extend a session forever.
+    """
+    user, payload = auth_ctx
+    sid = payload.get("sid")
+    if not is_pin_unlocked(payload) or (sid and await redis_cache.get_json(_lock_key(sid))):
+        raise HTTPException(status_code=status.HTTP_423_LOCKED, detail="Trading PIN required")
+    now = int(time.time())
+    token = create_session_token(
+        user_id=user.id,
+        pin_verified=True,
+        pin_verified_at=now,
+        expires_at=payload["exp"],
+        session_id=sid,
+    )
+    _set_session_cookie(response, token, max_age=max(1, payload["exp"] - now))
+    return {"status": "active"}
 
 
 @router.post("/logout")
@@ -169,5 +207,5 @@ async def get_me(user: User = Depends(require_pin_unlocked)):
         "id": user.id,
         "email": user.email,
         "mobile": user.mobile,
-        "pin_timeout_minutes": user.pin_timeout_minutes,
+        "pin_timeout_minutes": get_settings().PIN_IDLE_TIMEOUT_MINUTES,
     }

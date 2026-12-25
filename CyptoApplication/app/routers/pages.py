@@ -1,5 +1,5 @@
-import time
 from typing import Optional
+from urllib.parse import quote
 
 from fastapi import APIRouter, Cookie, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
@@ -7,7 +7,7 @@ from fastapi.templating import Jinja2Templates
 
 from app.config import get_settings
 from app.dependencies import SESSION_COOKIE_NAME
-from app.security import decode_session_token
+from app.security import decode_session_token, is_pin_unlocked
 
 templates = Jinja2Templates(directory="app/templates")
 router = APIRouter(tags=["pages"])
@@ -20,13 +20,7 @@ def _check_page_auth(niyam_session: Optional[str]) -> str:
     payload = decode_session_token(niyam_session)
     if not payload:
         return "login_required"
-    if not payload.get("pin_verified"):
-        return "pin_required"
-    settings = get_settings()
-    verified_at = int(payload.get("pin_verified_at") or 0)
-    if (int(time.time()) - verified_at) > (settings.PIN_TIMEOUT_MINUTES * 60):
-        return "pin_required"
-    return "unlocked"
+    return "unlocked" if is_pin_unlocked(payload) else "pin_required"
 
 
 def _render_protected(
@@ -35,11 +29,17 @@ def _render_protected(
     auth_state = _check_page_auth(niyam_session)
     if auth_state != "unlocked":
         mode = "pin" if auth_state == "pin_required" else "login"
-        return RedirectResponse(url=f"/login?step={mode}", status_code=302)
+        target = request.url.path + (f"?{request.url.query}" if request.url.query else "")
+        return RedirectResponse(
+            url=f"/login?step={mode}&next={quote(target, safe='')}", status_code=302
+        )
     return templates.TemplateResponse(
         request=request,
         name=template_name,
-        context={"active_tab": active_tab},
+        context={
+            "active_tab": active_tab,
+            "pin_idle_seconds": get_settings().PIN_IDLE_TIMEOUT_MINUTES * 60,
+        },
     )
 
 

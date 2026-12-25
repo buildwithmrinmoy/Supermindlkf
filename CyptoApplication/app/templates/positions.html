@@ -40,13 +40,18 @@
 
 {% block scripts %}
 <script>
+  let openRows = [];
+  const cur = (p) => (p.currency === "USDT" ? "$" : "₹");
+  const money = (v, signed) => (v === null ? "--" : NiyamPortal.fmtInr(v, signed));
+  const tone = (v) => (v === null ? "" : v >= 0 ? "text-green" : "text-red");
+
   async function loadPositions() {
     const scope = document.getElementById("posScope").value;
     const url = scope === "active" && NiyamPortal.activeAccountId
       ? `/api/positions/open?account_id=${NiyamPortal.activeAccountId}`
       : "/api/positions/open";
     const res = await NiyamPortal.apiFetch(url);
-    const rows = res.positions || [];
+    const rows = (openRows = res.positions || []);
     const tbody = document.getElementById("positionsBody");
     if (!rows.length) {
       tbody.innerHTML = `<tr><td colspan="10" class="text-muted">No open positions currently tracked.</td></tr>`;
@@ -56,14 +61,14 @@
       .map((p) => `
         <tr>
           <td style="font-weight:600;">${NiyamPortal.escapeHtml(p.account_label)}</td>
-          <td>${p.symbol} <span class="pill ${p.side === "LONG" ? "pill-blue" : "pill-orange"}">${p.side}</span></td>
+          <td>${p.symbol} <span class="pill ${p.is_dry_run ? "pill-neutral" : "pill-live"}">${p.is_dry_run ? "DRY" : "LIVE"}</span> <span class="pill ${p.side === "LONG" ? "pill-blue" : "pill-orange"}">${p.side}</span></td>
           <td class="num">${p.quantity} · ${p.leverage}x</td>
-          <td class="num">₹${NiyamPortal.fmtPrice(p.entry_price)} → ₹${NiyamPortal.fmtPrice(p.mark_price)}</td>
-          <td class="num">${NiyamPortal.fmtInr(p.margin_used)}</td>
-          <td class="num ${p.pnl_unrealized >= 0 ? "text-green" : "text-red"}" style="font-weight:600;">${NiyamPortal.fmtInr(p.pnl_unrealized, true)}</td>
-          <td class="num ${p.roe_pct >= 0 ? "text-green" : "text-red"}">${p.roe_pct >= 0 ? "+" : ""}${p.roe_pct.toFixed(2)}%</td>
-          <td class="num">₹${p.f_threshold.toFixed(2)} (${p.fee_hurdle_progress_pct}%)</td>
-          <td class="num ${p.pnl_net_est >= 0 ? "text-green" : "text-red"}">${NiyamPortal.fmtInr(p.pnl_net_est, true)}</td>
+          <td class="num">${cur(p)}${NiyamPortal.fmtPrice(p.entry_price, p.symbol)} → ${p.mark_price === null ? "--" : cur(p) + NiyamPortal.fmtPrice(p.mark_price, p.symbol)}</td>
+          <td class="num">${money(p.margin_used)}</td>
+          <td class="num ${tone(p.pnl_unrealized)}" style="font-weight:600;">${money(p.pnl_unrealized, true)}</td>
+          <td class="num ${tone(p.roe_pct)}">${p.roe_pct === null ? "--" : (p.roe_pct >= 0 ? "+" : "") + p.roe_pct.toFixed(2) + "%"}</td>
+          <td class="num">${p.f_threshold === null ? "--" : `${money(p.f_threshold)} (${p.fee_hurdle_progress_pct}%)`}</td>
+          <td class="num ${tone(p.pnl_net_est)}">${money(p.pnl_net_est, true)}</td>
           <td style="text-align:right;">
             <button class="btn btn-kite btn-sm" onclick="closePosition(${p.account_id}, ${p.trade_id})">Exit</button>
           </td>
@@ -73,16 +78,32 @@
   }
 
   async function closePosition(accountId, tradeId) {
-    if (!confirm("Submit MARKET reduceOnly close order for this position?")) return;
-    await NiyamPortal.apiFetch("/api/positions/close", {
-      method: "POST",
-      body: JSON.stringify({ account_id: accountId, trade_id: tradeId }),
+    const p = openRows.find((r) => r.trade_id === tradeId);
+    const ok = await NiyamUI.confirm({
+      title: `Exit ${p.symbol} ${p.side}?`,
+      message: `This closes ${p.quantity} ${p.symbol} at the market price. ${p.is_dry_run ? "Dry-run: no real money." : "LIVE: this is a real order."}`,
+      confirmText: p.is_dry_run ? "Exit dry-run position" : "Exit LIVE position",
+      danger: true,
     });
+    if (!ok) return;
+    try {
+      await NiyamPortal.apiFetch("/api/positions/close", {
+        method: "POST",
+        body: JSON.stringify({ account_id: accountId, trade_id: tradeId }),
+      });
+      NiyamUI.toast(`${p.symbol} closed.`, "success");
+    } catch (err) {
+      NiyamUI.toast(err.message, "error");
+    }
     await loadPositions();
   }
 
   window.addEventListener("niyam:ready", loadPositions);
   window.addEventListener("niyam:accountChanged", loadPositions);
   window.addEventListener("niyam:botTick", loadPositions);
+  window.addEventListener("niyam:ordersChanged", loadPositions);
+  setInterval(() => {
+    if (!document.hidden && openRows.length) loadPositions().catch(() => {});
+  }, 10000);
 </script>
 {% endblock %}
