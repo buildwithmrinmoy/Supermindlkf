@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% block title %}Positions · Niyam Kite{% endblock %}
+
+{% block content %}
+<div style="display:flex; align-items:center; justify-content:space-between; border-bottom:1px solid #E5E5E5; padding-bottom:12px; margin-bottom:16px;">
+  <div>
+    <h1 style="margin:0; font-size:18px; font-weight:500; color:#444444;">Open Positions (Stage 3 Tracker)</h1>
+    <div style="font-size:11px; color:#9B9B9B;">Real-time Unrealized PnL, ROE%, and Round-Trip Fee Hurdle (F_threshold = 2 × F_paid)</div>
+  </div>
+  <select id="posScope" class="form-select" style="width:auto;" onchange="loadPositions()">
+    <option value="all">All Accounts</option>
+    <option value="active">Active Account Only</option>
+  </select>
+</div>
+
+<div class="card">
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Account</th>
+          <th>Symbol · Side</th>
+          <th>Qty · Lev</th>
+          <th>Entry → Mark</th>
+          <th>Margin (M)</th>
+          <th>Unrealized PnL</th>
+          <th>ROE %</th>
+          <th>Fee Hurdle (2×F)</th>
+          <th>Net Est. PnL</th>
+          <th style="text-align:right;">Action</th>
+        </tr>
+      </thead>
+      <tbody id="positionsBody">
+        <tr><td colspan="10" class="text-muted">Loading open positions...</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  async function loadPositions() {
+    const scope = document.getElementById("posScope").value;
+    const url = scope === "active" && NiyamPortal.activeAccountId
+      ? `/api/positions/open?account_id=${NiyamPortal.activeAccountId}`
+      : "/api/positions/open";
+    const res = await NiyamPortal.apiFetch(url);
+    const rows = res.positions || [];
+    const tbody = document.getElementById("positionsBody");
+    if (!rows.length) {
+      tbody.innerHTML = `<tr><td colspan="10" class="text-muted">No open positions currently tracked.</td></tr>`;
+      return;
+    }
+    tbody.innerHTML = rows
+      .map((p) => `
+        <tr>
+          <td style="font-weight:600;">${NiyamPortal.escapeHtml(p.account_label)}</td>
+          <td>${p.symbol} <span class="pill ${p.side === "LONG" ? "pill-blue" : "pill-orange"}">${p.side}</span></td>
+          <td class="num">${p.quantity} · ${p.leverage}x</td>
+          <td class="num">$${NiyamPortal.fmtPrice(p.entry_price)} → $${NiyamPortal.fmtPrice(p.mark_price)}</td>
+          <td class="num">${NiyamPortal.fmtUsd(p.margin_used)}</td>
+          <td class="num ${p.pnl_unrealized >= 0 ? "text-green" : "text-red"}" style="font-weight:600;">${NiyamPortal.fmtUsd(p.pnl_unrealized, true)}</td>
+          <td class="num ${p.roe_pct >= 0 ? "text-green" : "text-red"}">${p.roe_pct >= 0 ? "+" : ""}${p.roe_pct.toFixed(2)}%</td>
+          <td class="num">$${p.f_threshold.toFixed(4)} (${p.fee_hurdle_progress_pct}%)</td>
+          <td class="num ${p.pnl_net_est >= 0 ? "text-green" : "text-red"}">${NiyamPortal.fmtUsd(p.pnl_net_est, true)}</td>
+          <td style="text-align:right;">
+            <button class="btn btn-kite btn-sm" onclick="closePosition(${p.account_id}, ${p.trade_id})">Exit</button>
+          </td>
+        </tr>
+      `)
+      .join("");
+  }
+
+  async function closePosition(accountId, tradeId) {
+    if (!confirm("Submit MARKET reduceOnly close order for this position?")) return;
+    await NiyamPortal.apiFetch("/api/positions/close", {
+      method: "POST",
+      body: JSON.stringify({ account_id: accountId, trade_id: tradeId }),
+    });
+    await loadPositions();
+  }
+
+  window.addEventListener("niyam:ready", loadPositions);
+  window.addEventListener("niyam:accountChanged", loadPositions);
+  window.addEventListener("niyam:botTick", loadPositions);
+</script>
+{% endblock %}

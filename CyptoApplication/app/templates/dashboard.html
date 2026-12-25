@@ -1,0 +1,478 @@
+{% extends "base.html" %}
+{% block title %}Dashboard · Supermindlkf{% endblock %}
+
+{% block content %}
+<!-- Kite-Style Greeting & Active Account Header -->
+<div style="display:flex; align-items:baseline; justify-content:space-between; border-bottom:1px solid #E5E5E5; padding-bottom:12px; margin-bottom:18px;">
+  <div style="font-size:20px; font-weight:400; color:#444444;">
+    Hi, <span id="kiteGreetingAcct" style="font-weight:500;">Trader</span>
+  </div>
+  <div class="num" style="font-size:12px; color:#9B9B9B;">
+    Stage 1–4 Engine · <span id="kiteHdrSymbol" style="color:#444444; font-weight:600;">BTCUSDT</span>
+  </div>
+</div>
+
+<div class="dashboard-grid">
+  <!-- LEFT MAIN WORKSPACE -->
+  <div style="display:flex; flex-direction:column; gap:16px;">
+
+    <!-- Kite Equity & Margin Overview Row (2 Signature Blocks) -->
+    <div style="display:grid; grid-template-columns:1fr 1fr; gap:16px;">
+      <div class="card">
+        <div style="font-size:13px; color:#666666; font-weight:500; margin-bottom:12px; display:flex; justify-content:space-between;">
+          <span>Equity &amp; Margin</span>
+          <span class="pill pill-blue">NIYAM PERP</span>
+        </div>
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:16px;">
+          <div>
+            <div id="dashBalance" class="num" style="font-size:28px; font-weight:400; color:#444444; letter-spacing:-0.02em;">$0.00</div>
+            <div style="font-size:11px; color:#9B9B9B;">Margin available</div>
+          </div>
+          <div style="border-left:1px solid #EEEEEE; padding-left:16px; font-size:12px;">
+            <div style="display:flex; justify-content:space-between; gap:18px; margin-bottom:4px;">
+              <span class="text-muted">Margins used</span>
+              <span id="dashMarginSub" class="num" style="font-weight:600;">$0.00</span>
+            </div>
+            <div style="display:flex; justify-content:space-between; gap:18px;">
+              <span class="text-muted">Unrealized PnL</span>
+              <span id="dashUnrealized" class="num" style="font-weight:600;">$0.00</span>
+            </div>
+            <div id="dashOpenCount" style="font-size:11px; color:#9B9B9B; margin-top:4px;" class="num">0 open positions</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div style="font-size:13px; color:#666666; font-weight:500; margin-bottom:12px; display:flex; justify-content:space-between;">
+          <span>7D Performance &amp; Risk Guards</span>
+          <a href="/analytics" style="font-size:11px; color:#4184F3; text-decoration:none; font-weight:600;">Console →</a>
+        </div>
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:16px;">
+          <div>
+            <div id="dash7dNet" class="num" style="font-size:28px; font-weight:400; letter-spacing:-0.02em;">$0.00</div>
+            <div id="dashWinRate" class="num" style="font-size:11px; color:#9B9B9B;">Win Rate: 0.0%</div>
+          </div>
+          <div style="border-left:1px solid #EEEEEE; padding-left:16px; font-size:12px;">
+            <div style="display:flex; justify-content:space-between; gap:18px; margin-bottom:4px;">
+              <span class="text-muted">Loss Breaker</span>
+              <span id="dashCircuit" class="num" style="font-weight:600;">0 / 3</span>
+            </div>
+            <div style="display:flex; justify-content:space-between; gap:18px;">
+              <span class="text-muted">Cooldown</span>
+              <span id="dashCooldown" class="num" style="font-weight:600;">Ready</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Live Candlestick Chart + EMA 9/21 Overlay -->
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <div style="display:flex; align-items:center; gap:10px;">
+            <h2 id="chartSymbolTitle" class="card-title num">BTCUSDT</h2>
+            <span id="chartMarkPrice" style="font-size:15px; font-weight:600;" class="num">$0.00</span>
+            <span id="chartFeedSource" class="pill pill-neutral">Cached</span>
+          </div>
+          <div id="chartMetaSub" class="card-subtitle num">24h High: -- · 24h Low: -- · Funding: --</div>
+        </div>
+        <label style="display:flex; align-items:center; gap:6px; font-size:11px; color:#666666; cursor:pointer;">
+          <input id="toggleEmaOverlay" type="checkbox" checked style="accent-color:#4184F3;" />
+          EMA 9 (#4184F3) / EMA 21 (#FF5722)
+        </label>
+      </div>
+      <div id="lwPriceChart" style="width:100%; height:310px;"></div>
+    </div>
+
+    <!-- Stage 1 Strategy Score Breakdown Card -->
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <h3 class="card-title">Stage 1 Strategy Score Breakdown</h3>
+          <div id="s1ReasonText" class="card-subtitle num">Waiting for cycle evaluation</div>
+        </div>
+        <div style="display:flex; align-items:center; gap:8px;">
+          <span id="s1ScorePill" class="pill pill-neutral num">LONG 0/5 · SHORT 0/5</span>
+          <span id="s1DecisionPill" class="pill pill-neutral">HOLD</span>
+        </div>
+      </div>
+
+      <div style="display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:10px;">
+        <div style="background:#FAFAFA; border:1px solid #EEEEEE; border-radius:3px; padding:10px 12px;">
+          <div style="font-size:11px; color:#9B9B9B; font-weight:500;">Factor A · EMA Spread (2 pts)</div>
+          <div id="mSpread" style="font-size:15px; font-weight:600; margin:4px 0 2px;" class="num">--%</div>
+          <div id="mEmas" style="font-size:11px; color:#9B9B9B;" class="num">EMA9 -- / EMA21 --</div>
+        </div>
+        <div style="background:#FAFAFA; border:1px solid #EEEEEE; border-radius:3px; padding:10px 12px;">
+          <div style="font-size:11px; color:#9B9B9B; font-weight:500;">Factor B · RSI-14 (1 pt)</div>
+          <div id="mRsi" style="font-size:15px; font-weight:600; margin:4px 0 2px;" class="num">--</div>
+          <div style="font-size:11px; color:#9B9B9B;">45–68 L · 32–55 S</div>
+        </div>
+        <div style="background:#FAFAFA; border:1px solid #EEEEEE; border-radius:3px; padding:10px 12px;">
+          <div style="font-size:11px; color:#9B9B9B; font-weight:500;">Factor C1 · 24h Range R (1 pt)</div>
+          <div id="mRange" style="font-size:15px; font-weight:600; margin:4px 0 2px;" class="num">--</div>
+          <div style="font-size:11px; color:#9B9B9B;">Guard: 0.15 – 0.85</div>
+        </div>
+        <div style="background:#FAFAFA; border:1px solid #EEEEEE; border-radius:3px; padding:10px 12px;">
+          <div style="font-size:11px; color:#9B9B9B; font-weight:500;">Factor C2 · Funding (1 pt)</div>
+          <div id="mFunding" style="font-size:15px; font-weight:600; margin:4px 0 2px;" class="num">--</div>
+          <div style="font-size:11px; color:#9B9B9B;">Threshold: ±0.02%</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Bottom Row: Portfolio Allocation Donut + 7-Day Net PnL Bar Graph -->
+    <div class="analytics-grid-2">
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h3 class="card-title">Margin Allocation</h3>
+            <div class="card-subtitle">Free USDT vs. active position margin</div>
+          </div>
+        </div>
+        <div style="height:210px;">
+          <canvas id="dashAllocDonut"></canvas>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h3 class="card-title">7-Day Net PnL Bar Graph</h3>
+            <div class="card-subtitle">Daily realized net profit/loss (after fees)</div>
+          </div>
+          <a href="/analytics" style="font-size:11px; font-weight:600; color:#4184F3; text-decoration:none;">View Console →</a>
+        </div>
+        <div style="height:210px;">
+          <canvas id="dash7dBar"></canvas>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- RIGHT STICKY KITE ORDER / BOT TICKET PANEL -->
+  <div class="sticky-panel" style="display:flex; flex-direction:column; gap:14px;">
+    <div class="card kite-order-ticket">
+      <div class="card-header">
+        <div>
+          <h3 class="card-title">Bot Order &amp; Strategy Ticket</h3>
+          <div id="cfgAcctSubtitle" class="card-subtitle">Active account settings</div>
+        </div>
+        <span id="cfgStatusBadge" class="pill pill-neutral">IDLE</span>
+      </div>
+
+      <form id="botConfigForm">
+        <div class="form-group">
+          <label for="cfgPreset" class="form-label">Strategy Preset Template</label>
+          <select id="cfgPreset" class="form-select"></select>
+        </div>
+
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+          <div class="form-group">
+            <label for="cfgSymbol" class="form-label">Symbol</label>
+            <select id="cfgSymbol" class="form-select">
+              <option value="BTCUSDT">BTCUSDT</option>
+              <option value="ETHUSDT">ETHUSDT</option>
+              <option value="SOLUSDT">SOLUSDT</option>
+              <option value="BNBUSDT">BNBUSDT</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="cfgQty" class="form-label">Order Qty</label>
+            <input id="cfgQty" type="number" step="0.001" min="0.001" class="form-control num" value="0.01" />
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="cfgLeverage" class="form-label">
+            <span>Leverage</span>
+            <span id="cfgLeverageVal" class="num" style="font-weight:700; color:#4184F3;">5x</span>
+          </label>
+          <input id="cfgLeverage" type="range" min="1" max="25" value="5" style="width:100%; accent-color:#4184F3;" />
+        </div>
+
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+          <div class="form-group">
+            <label for="cfgCooldown" class="form-label">Cooldown (sec)</label>
+            <input id="cfgCooldown" type="number" min="0" max="3600" class="form-control num" value="30" />
+          </div>
+          <div class="form-group">
+            <label for="cfgLmax" class="form-label">Max Consec. Losses</label>
+            <input id="cfgLmax" type="number" min="1" max="20" class="form-control num" value="3" />
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">Stage 4 Exit Mode</label>
+          <div class="seg-toggle">
+            <button type="button" class="seg-btn active" data-exit="TAKE_PROFIT_ONLY">Take-Profit Only</button>
+            <button type="button" class="seg-btn" data-exit="SYMMETRIC_BRACKET">Symmetric Bracket</button>
+          </div>
+        </div>
+
+        <div class="form-group" style="display:flex; align-items:center; justify-content:space-between; background:#FAFAFA; padding:9px 10px; border-radius:3px; border:1px solid #EEEEEE;">
+          <div>
+            <div style="font-size:12px; font-weight:600;">Dry-Run Mode</div>
+            <div style="font-size:10px; color:#9B9B9B;">Log triggers without live API orders</div>
+          </div>
+          <input id="cfgDryRun" type="checkbox" checked style="width:16px; height:16px; accent-color:#4184F3;" />
+        </div>
+
+        <div id="cfgFeedback" style="font-size:11px; min-height:16px; margin-bottom:8px;"></div>
+
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+          <button type="submit" class="btn btn-outline">Save Config</button>
+          <button id="toggleBotBtn" type="button" class="btn btn-primary">Start Bot</button>
+        </div>
+      </form>
+    </div>
+
+    <!-- Quick Manual Order Window (Kite Blue Buy / Orange Sell) -->
+    <div class="card">
+      <div class="card-header" style="margin-bottom:10px;">
+        <div>
+          <h3 class="card-title">Manual Order Execution</h3>
+          <div class="card-subtitle">Immediate cycle or market order</div>
+        </div>
+      </div>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:8px;">
+        <button type="button" class="btn btn-primary" onclick="submitManualOrder('LONG')">Buy Long</button>
+        <button type="button" class="btn btn-kite" onclick="submitManualOrder('SHORT')">Sell Short</button>
+      </div>
+      <button type="button" class="btn btn-outline btn-sm btn-block" onclick="runOneCycle()">Run 1 Pipeline Cycle Now</button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/js/charts_dashboard.js"></script>
+<script>
+  let presetsList = [];
+  let selectedExitMode = "TAKE_PROFIT_ONLY";
+  let currentSummary = null;
+
+  async function loadPresets() {
+    const res = await NiyamPortal.apiFetch("/api/bot/presets");
+    presetsList = res.presets || [];
+    const sel = document.getElementById("cfgPreset");
+    sel.innerHTML = presetsList
+      .map((p) => `<option value="${p.id}">${p.name} (${p.leverage}x · ${p.cooldown_seconds}s)</option>`)
+      .join("");
+  }
+
+  function setExitModeUI(mode) {
+    selectedExitMode = mode;
+    document.querySelectorAll(".seg-btn[data-exit]").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.exit === mode);
+    });
+  }
+
+  document.querySelectorAll(".seg-btn[data-exit]").forEach((btn) => {
+    btn.addEventListener("click", () => setExitModeUI(btn.dataset.exit));
+  });
+
+  document.getElementById("cfgPreset").addEventListener("change", (e) => {
+    const p = presetsList.find((x) => x.id === e.target.value);
+    if (!p) return;
+    document.getElementById("cfgSymbol").value = p.symbol;
+    document.getElementById("cfgLeverage").value = p.leverage;
+    document.getElementById("cfgLeverageVal").textContent = p.leverage + "x";
+    document.getElementById("cfgQty").value = p.order_quantity;
+    document.getElementById("cfgCooldown").value = p.cooldown_seconds;
+    document.getElementById("cfgLmax").value = p.max_consecutive_losses;
+    document.getElementById("cfgDryRun").checked = p.dry_run;
+    setExitModeUI(p.exit_mode);
+  });
+
+  document.getElementById("cfgLeverage").addEventListener("input", (e) => {
+    document.getElementById("cfgLeverageVal").textContent = e.target.value + "x";
+  });
+
+  document.getElementById("toggleEmaOverlay").addEventListener("change", () => {
+    refreshPriceChart();
+  });
+
+  async function refreshPriceChart(overrideSym = null) {
+    const acct = NiyamPortal.getActiveAccount();
+    const sym = overrideSym || document.getElementById("cfgSymbol").value || (acct && acct.bot_config.symbol) || "BTCUSDT";
+    const klines = await NiyamPortal.apiFetch(`/api/market/klines/${sym}?interval=1m&limit=80`);
+    const showEma = document.getElementById("toggleEmaOverlay").checked;
+    document.getElementById("chartSymbolTitle").textContent = sym;
+    DashboardCharts.updatePriceChart(klines, showEma);
+  }
+
+  async function loadDashboard() {
+    const acctId = NiyamPortal.activeAccountId;
+    if (!acctId) return;
+    const data = await NiyamPortal.apiFetch(`/api/dashboard/summary?account_id=${acctId}`);
+    currentSummary = data;
+    const a = data.active_account;
+    const s1 = data.stage1;
+    const ind = s1.indicators || {};
+
+    document.getElementById("kiteGreetingAcct").textContent = a.label;
+    document.getElementById("kiteHdrSymbol").textContent = a.symbol;
+
+    // Top balance & margin blocks
+    document.getElementById("dashBalance").textContent = NiyamPortal.fmtUsd(a.balance_usdt);
+    document.getElementById("dashMarginSub").textContent = NiyamPortal.fmtUsd(a.allocated_margin);
+
+    const uEl = document.getElementById("dashUnrealized");
+    uEl.textContent = NiyamPortal.fmtUsd(a.unrealized_pnl, true);
+    uEl.className = `num ${a.unrealized_pnl >= 0 ? "text-green" : "text-red"}`;
+    document.getElementById("dashOpenCount").textContent = `${data.open_positions.length} open position(s)`;
+
+    const nEl = document.getElementById("dash7dNet");
+    const net7d = data.kpis_7d.net_pnl || 0;
+    nEl.textContent = NiyamPortal.fmtUsd(net7d, true);
+    nEl.className = `num ${net7d >= 0 ? "text-green" : "text-red"}`;
+    document.getElementById("dashWinRate").textContent = `Win Rate: ${data.kpis_7d.win_rate_pct}% (${data.kpis_7d.total_trades} trades)`;
+
+    document.getElementById("dashCircuit").textContent = `${a.l_consecutive} / ${a.max_consecutive_losses}`;
+    document.getElementById("dashCooldown").textContent =
+      a.cooldown_remaining > 0 ? `${a.cooldown_remaining}s left` : `Ready (${a.cooldown_seconds}s)`;
+
+    // Chart header
+    document.getElementById("chartSymbolTitle").textContent = a.symbol;
+    document.getElementById("chartMarkPrice").textContent = "$" + NiyamPortal.fmtPrice(data.ticker.markPrice);
+    document.getElementById("chartFeedSource").textContent =
+      data.ticker.source === "niyam_live" ? "Niyam Live" : "Redis Cached";
+    document.getElementById("chartMetaSub").textContent =
+      `24h High: $${NiyamPortal.fmtPrice(data.ticker.highPrice)} · 24h Low: $${NiyamPortal.fmtPrice(data.ticker.lowPrice)} · Funding: ${(Number(data.ticker.fundingRate || 0) * 100).toFixed(4)}%`;
+
+    // Stage 1 breakdown
+    document.getElementById("s1ReasonText").textContent = `Reason: ${s1.reason}`;
+    document.getElementById("s1ScorePill").textContent = `LONG ${s1.scores.long}/5 · SHORT ${s1.scores.short}/5`;
+    const decPill = document.getElementById("s1DecisionPill");
+    decPill.textContent = s1.decision;
+    decPill.className =
+      s1.decision === "LONG" ? "pill pill-green" : s1.decision === "SHORT" ? "pill pill-red" : "pill pill-neutral";
+
+    document.getElementById("mSpread").textContent =
+      ind.spread_pct !== null ? `${ind.spread_pct >= 0 ? "+" : ""}${ind.spread_pct.toFixed(3)}%` : "--";
+    document.getElementById("mEmas").textContent =
+      ind.ema_9 ? `EMA9 ${NiyamPortal.fmtPrice(ind.ema_9)} / EMA21 ${NiyamPortal.fmtPrice(ind.ema_21)}` : "Warm-up < 21";
+    document.getElementById("mRsi").textContent = ind.rsi_14 !== null ? ind.rsi_14.toFixed(1) : "--";
+    document.getElementById("mRange").textContent = ind.range_r !== null ? ind.range_r.toFixed(2) : "--";
+    document.getElementById("mFunding").textContent = `${(Number(ind.funding_rate || 0) * 100).toFixed(4)}%`;
+
+    // Sync Right Ticket
+    document.getElementById("cfgAcctSubtitle").textContent = `${a.label} (${a.api_key_masked})`;
+    document.getElementById("cfgPreset").value = a.preset_name;
+    document.getElementById("cfgSymbol").value = a.symbol;
+    document.getElementById("cfgQty").value = a.order_quantity;
+    document.getElementById("cfgLeverage").value = a.leverage;
+    document.getElementById("cfgLeverageVal").textContent = a.leverage + "x";
+    document.getElementById("cfgCooldown").value = a.cooldown_seconds;
+    document.getElementById("cfgLmax").value = a.max_consecutive_losses;
+    document.getElementById("cfgDryRun").checked = a.dry_run;
+    setExitModeUI(a.exit_mode);
+
+    const badge = document.getElementById("cfgStatusBadge");
+    const toggleBtn = document.getElementById("toggleBotBtn");
+    if (a.bot_enabled) {
+      badge.className = "pill pill-green";
+      badge.textContent = "RUNNING";
+      toggleBtn.className = "btn btn-kite";
+      toggleBtn.textContent = "Stop Bot";
+    } else {
+      badge.className = "pill pill-neutral";
+      badge.textContent = "IDLE";
+      toggleBtn.className = "btn btn-primary";
+      toggleBtn.textContent = "Start Bot";
+    }
+
+    DashboardCharts.renderAllocationDonut("dashAllocDonut", data.allocation_slices);
+    DashboardCharts.render7DayPnlBar("dash7dBar", data.daily_pnl_7d);
+    await refreshPriceChart();
+  }
+
+  async function saveBotConfig(enableOverride = null) {
+    const acctId = NiyamPortal.activeAccountId;
+    const fb = document.getElementById("cfgFeedback");
+    fb.textContent = "";
+    const payload = {
+      preset_name: document.getElementById("cfgPreset").value,
+      symbol: document.getElementById("cfgSymbol").value,
+      leverage: parseInt(document.getElementById("cfgLeverage").value, 10),
+      order_quantity: parseFloat(document.getElementById("cfgQty").value),
+      cooldown_seconds: parseInt(document.getElementById("cfgCooldown").value, 10),
+      max_consecutive_losses: parseInt(document.getElementById("cfgLmax").value, 10),
+      exit_mode: selectedExitMode,
+      dry_run: document.getElementById("cfgDryRun").checked,
+    };
+    if (enableOverride !== null) payload.bot_enabled = enableOverride;
+
+    try {
+      await NiyamPortal.apiFetch(`/api/bot/${acctId}/config`, {
+        method: "PUT",
+        body: JSON.stringify(payload),
+      });
+      fb.style.color = "#4CAF50";
+      fb.textContent = "Configuration saved.";
+      await NiyamPortal.loadAccounts();
+      await loadDashboard();
+    } catch (err) {
+      fb.style.color = "#DF514C";
+      fb.textContent = err.message;
+    }
+  }
+
+  document.getElementById("botConfigForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    saveBotConfig(null);
+  });
+
+  document.getElementById("toggleBotBtn").addEventListener("click", async () => {
+    const isRunning = currentSummary && currentSummary.active_account.bot_enabled;
+    await saveBotConfig(!isRunning);
+  });
+
+  async function submitManualOrder(side) {
+    const acctId = NiyamPortal.activeAccountId;
+    const sym = document.getElementById("cfgSymbol").value;
+    const qty = parseFloat(document.getElementById("cfgQty").value);
+    const lev = parseInt(document.getElementById("cfgLeverage").value, 10);
+    const fb = document.getElementById("cfgFeedback");
+    if (!confirm(`Submit manual ${side} order for ${qty} ${sym} at ${lev}x?`)) return;
+    try {
+      const res = await NiyamPortal.apiFetch("/api/bot/manual-order", {
+        method: "POST",
+        body: JSON.stringify({ account_id: acctId, symbol: sym, side, quantity: qty, leverage: lev }),
+      });
+      fb.style.color = "#4CAF50";
+      fb.textContent = `Opened ${res.side} @ $${NiyamPortal.fmtPrice(res.entry_price)}`;
+      await loadDashboard();
+    } catch (err) {
+      fb.style.color = "#DF514C";
+      fb.textContent = err.message;
+    }
+  }
+
+  async function runOneCycle() {
+    const acctId = NiyamPortal.activeAccountId;
+    const fb = document.getElementById("cfgFeedback");
+    try {
+      const res = await NiyamPortal.apiFetch(`/api/bot/${acctId}/run-once`, { method: "POST" });
+      fb.style.color = "#444444";
+      fb.textContent = `Cycle result: ${res.action} (${res.stage1.reason})`;
+      await loadDashboard();
+    } catch (err) {
+      fb.style.color = "#DF514C";
+      fb.textContent = err.message;
+    }
+  }
+
+  window.addEventListener("niyam:ready", async () => {
+    DashboardCharts.initPriceChart("lwPriceChart");
+    await loadPresets();
+    await loadDashboard();
+  });
+  window.addEventListener("niyam:accountChanged", loadDashboard);
+  window.addEventListener("niyam:botTick", loadDashboard);
+  window.addEventListener("niyam:symbolSelected", (e) => refreshPriceChart(e.detail.symbol));
+</script>
+{% endblock %}

@@ -1,0 +1,155 @@
+{% extends "base.html" %}
+{% block title %}Accounts · Niyam Kite{% endblock %}
+
+{% block content %}
+<div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; border-bottom:1px solid #E5E5E5; padding-bottom:12px; margin-bottom:16px;">
+  <div>
+    <h1 style="margin:0; font-size:18px; font-weight:500; color:#444444;">Trading Accounts (12–20 Accounts)</h1>
+    <div style="font-size:11px; color:#9B9B9B;">API secrets are encrypted at rest. Static VPS IP whitelisting required on Niyam Exchange.</div>
+  </div>
+  <div style="display:flex; gap:8px;">
+    <button type="button" class="btn btn-outline btn-sm" onclick="seedSandboxFleet()">Populate 12 Dry-Run Accounts</button>
+    <button type="button" class="btn btn-primary btn-sm" onclick="openAddModal()">+ Add Niyam Account</button>
+  </div>
+</div>
+
+<div class="card">
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Account Label</th>
+          <th>Masked API Key</th>
+          <th>Symbol / Preset</th>
+          <th>Balance (USDT)</th>
+          <th>Mode</th>
+          <th>Bot Status</th>
+          <th>Verified</th>
+          <th style="text-align:right;">Actions</th>
+        </tr>
+      </thead>
+      <tbody id="accountsTableBody">
+        <tr><td colspan="8" class="text-muted">Loading accounts...</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Add Account Modal -->
+<div id="addAccountModal" style="display:none; position:fixed; inset:0; background:rgba(68,68,68,0.45); z-index:70; align-items:center; justify-content:center;">
+  <div class="card" style="width:400px; max-width:92vw; border-top:3px solid #4184F3;">
+    <div class="card-header">
+      <h3 class="card-title">Add Niyam Exchange Account</h3>
+      <button type="button" class="btn btn-outline btn-sm" onclick="closeAddModal()">Close</button>
+    </div>
+    <form id="addAccountForm">
+      <div class="form-group">
+        <label for="newLabel" class="form-label">Account Label</label>
+        <input id="newLabel" type="text" class="form-control" placeholder="Account #02 · ETH Trend" required />
+      </div>
+      <div class="form-group">
+        <label for="newApiKey" class="form-label">Niyam API Key</label>
+        <input id="newApiKey" type="text" class="form-control" placeholder="Paste API key" required />
+      </div>
+      <div class="form-group">
+        <label for="newApiSecret" class="form-label">Niyam API Secret</label>
+        <input id="newApiSecret" type="password" class="form-control" placeholder="Paste API secret" required />
+      </div>
+      <div class="form-group">
+        <label for="newBalance" class="form-label">Initial USDT Balance (Dry-Run Reference)</label>
+        <input id="newBalance" type="number" step="0.01" class="form-control num" value="10000" required />
+      </div>
+      <div id="addModalErr" style="color:#DF514C; font-size:12px; min-height:18px; margin-bottom:8px;"></div>
+      <button type="submit" class="btn btn-primary btn-block">Save Encrypted Account</button>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  function openAddModal() { document.getElementById("addAccountModal").style.display = "flex"; }
+  function closeAddModal() { document.getElementById("addAccountModal").style.display = "none"; }
+
+  async function renderAccountsTable() {
+    const accounts = await NiyamPortal.loadAccounts();
+    const tbody = document.getElementById("accountsTableBody");
+    if (!accounts.length) {
+      tbody.innerHTML = `<tr><td colspan="8" class="text-muted">No accounts configured.</td></tr>`;
+      return;
+    }
+    tbody.innerHTML = accounts
+      .map((a) => {
+        const cfg = a.bot_config || {};
+        return `
+        <tr>
+          <td style="font-weight:600;">
+            <a href="#" onclick="event.preventDefault(); NiyamPortal.selectAccount(${a.id}); window.location.href='/';" style="color:#4184F3; text-decoration:none;">
+              ${NiyamPortal.escapeHtml(a.label)}
+            </a>
+          </td>
+          <td class="num text-muted">${NiyamPortal.escapeHtml(a.api_key_masked)}</td>
+          <td>${cfg.symbol} · ${cfg.leverage}x <span class="text-muted" style="font-size:11px;">(${cfg.preset_name})</span></td>
+          <td class="num" style="font-weight:600;">${NiyamPortal.fmtUsd(a.cached_balance_usdt)}</td>
+          <td><span class="pill ${cfg.dry_run ? "pill-neutral" : "pill-blue"}">${cfg.dry_run ? "DRY-RUN" : "LIVE"}</span></td>
+          <td><span class="pill ${cfg.bot_enabled ? "pill-green" : "pill-neutral"}">${cfg.bot_enabled ? "RUNNING" : "IDLE"}</span></td>
+          <td class="num" style="font-size:11px; color:#9B9B9B;">${a.last_verified_at ? a.last_verified_at.slice(0, 10) : "Unverified"}</td>
+          <td style="text-align:right; white-space:nowrap;">
+            <button class="btn btn-outline btn-sm" onclick="testConn(${a.id}, this)">Test API</button>
+            <button class="btn btn-outline btn-sm" onclick="deleteAcct(${a.id})">Delete</button>
+          </td>
+        </tr>`;
+      })
+      .join("");
+  }
+
+  document.getElementById("addAccountForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const errEl = document.getElementById("addModalErr");
+    errEl.textContent = "";
+    try {
+      await NiyamPortal.apiFetch("/api/accounts", {
+        method: "POST",
+        body: JSON.stringify({
+          label: document.getElementById("newLabel").value,
+          api_key: document.getElementById("newApiKey").value,
+          api_secret: document.getElementById("newApiSecret").value,
+          cached_balance_usdt: parseFloat(document.getElementById("newBalance").value),
+        }),
+      });
+      closeAddModal();
+      document.getElementById("addAccountForm").reset();
+      await renderAccountsTable();
+    } catch (err) {
+      errEl.textContent = err.message;
+    }
+  });
+
+  async function testConn(id, btn) {
+    btn.textContent = "Testing...";
+    try {
+      const res = await NiyamPortal.apiFetch(`/api/accounts/${id}/test-connection`, { method: "POST" });
+      alert(res.connected ? `Connected! Open positions on exchange: ${res.open_positions_count}` : `Connection check failed: ${res.detail}`);
+      await renderAccountsTable();
+    } catch (err) {
+      alert(err.message);
+    } finally {
+      btn.textContent = "Test API";
+    }
+  }
+
+  async function deleteAcct(id) {
+    if (!confirm("Delete this trading account and its local config?")) return;
+    await NiyamPortal.apiFetch(`/api/accounts/${id}`, { method: "DELETE" });
+    await renderAccountsTable();
+  }
+
+  async function seedSandboxFleet() {
+    if (!confirm("Create up to 12 Dry-Run accounts with 7-day sample history for analytics & multi-account preview?")) return;
+    await NiyamPortal.apiFetch("/api/accounts/seed-sandbox?target_total=12", { method: "POST" });
+    await renderAccountsTable();
+  }
+
+  window.addEventListener("niyam:ready", renderAccountsTable);
+</script>
+{% endblock %}

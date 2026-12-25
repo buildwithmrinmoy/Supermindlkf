@@ -1,0 +1,220 @@
+from datetime import datetime, timezone
+from decimal import Decimal
+
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
+
+from app.database import get_db
+from app.dependencies import require_pin_unlocked
+from app.models import AccountRuntimeState, BotConfig, TradingAccount, User
+from app.schemas import AccountCreateRequest, AccountUpdateRequest
+from app.security import (
+    decrypt_api_credential,
+    encrypt_api_credential,
+    mask_api_key,
+)
+from app.services.niyam_client import NiyamAPIError
+from app.services.scheduler import bot_scheduler
+from app.services.seed import seed_multi_account_sandbox
+
+router = APIRouter(prefix="/api/accounts", tags=["accounts"])
+
+
+def _serialize_account(acct: TradingAccount) -> dict:
+    cfg = acct.bot_config
+    rt = acct.runtime_state
+    return {
+        "id": acct.id,
+        "label": acct.label,
+        "api_key_masked": acct.api_key_masked,
+        "is_active": acct.is_active,
+        "cached_balance_usdt": float(acct.cached_balance_usdt),
+        "last_verified_at": (
+            acct.last_verified_at.isoformat() if acct.last_verified_at else None
+        ),
+        "bot_config": {
+            "preset_name": cfg.preset_name if cfg else "BALANCED_MOMENTUM",
+            "symbol": cfg.symbol if cfg else "BTCUSDT",
+            "leverage": cfg.leverage if cfg else 5,
+            "order_quantity": float(cfg.order_quantity) if cfg else 0.01,
+            "cooldown_seconds": cfg.cooldown_seconds if cfg else 30,
+            "max_consecutive_losses": cfg.max_consecutive_losses if cfg else 3,
+            "exit_mode": cfg.exit_mode if cfg else "TAKE_PROFIT_ONLY",
+            "dry_run": cfg.dry_run if cfg else True,
+            "bot_enabled": cfg.bot_enabled if cfg else False,
+            "taker_fee_rate": float(cfg.taker_fee_rate) if cfg else 0.0005,
+            "cycle_interval_seconds": cfg.cycle_interval_seconds if cfg else 5,
+        },
+        "runtime_state": {
+            "t_last_close_ms": rt.t_last_close_ms if rt else 0,
+            "l_consecutive": rt.l_consecutive if rt else 0,
+            "last_decision": rt.last_decision if rt else "HOLD",
+            "last_reason": rt.last_reason if rt else "NOT_STARTED",
+            "last_cycle_at": (
+                rt.last_cycle_at.isoformat() if (rt and rt.last_cycle_at) else None
+            ),
+        },
+    }
+
+
+@router.get("")
+async def list_accounts(
+    user: User = Depends(require_pin_unlocked),
+    db: AsyncSession = Depends(get_db),
+):
+    stmt = (
+        select(TradingAccount)
+        .options(
+            selectinload(TradingAccount.bot_config),
+            selectinload(TradingAccount.runtime_state),
+        )
+        .where(TradingAccount.user_id == user.id)
+        .order_by(TradingAccount.id.asc())
+    )
+    rows = (await db.execute(stmt)).scalars().all()
+    return {"accounts": [_serialize_account(a) for a in rows], "count": len(rows)}
+
+
+@router.post("", status_code=status.HTTP_201_CREATED)
+async def create_account(
+    payload: AccountCreateRequest,
+    user: User = Depends(require_pin_unlocked),
+    db: AsyncSession = Depends(get_db),
+):
+    count_res = await db.execute(
+        select(func.count(TradingAccount.id)).where(TradingAccount.user_id == user.id)
+    )
+    if count_res.scalar_one() >= 25:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Account limit reached (max 25 accounts supported)",
+        )
+
+    acct = TradingAccount(
+        user_id=user.id,
+        label=payload.label.strip(),
+        api_key_masked=mask_api_key(payload.api_key),
+        api_key_encrypted=encrypt_api_credential(payload.api_key.strip()),
+        api_secret_encrypted=encrypt_api_credential(payload.api_secret.strip()),
+        is_active=True,
+        cached_balance_usdt=Decimal(str(payload.cached_balance_usdt)),
+    )
+    db.add(acct)
+    await db.flush()
+
+    db.add(BotConfig(account_id=acct.id))
+    db.add(AccountRuntimeState(account_id=acct.id))
+    await db.commit()
+
+    stmt = (
+        select(TradingAccount)
+        .options(
+            selectinload(TradingAccount.bot_config),
+            selectinload(TradingAccount.runtime_state),
+        )
+        .where(TradingAccount.id == acct.id)
+    )
+    created = (await db.execute(stmt)).scalar_one()
+    return {"account": _serialize_account(created)}
+
+
+@router.put("/{account_id}")
+async def update_account(
+    account_id: int,
+    payload: AccountUpdateRequest,
+    user: User = Depends(require_pin_unlocked),
+    db: AsyncSession = Depends(get_db),
+):
+    stmt = (
+        select(TradingAccount)
+        .options(
+            selectinload(TradingAccount.bot_config),
+            selectinload(TradingAccount.runtime_state),
+        )
+        .where(TradingAccount.id == account_id, TradingAccount.user_id == user.id)
+    )
+    acct = (await db.execute(stmt)).scalar_one_or_none()
+    if not acct:
+        raise HTTPException(status_code=404, detail="Account not found")
+
+    if payload.label is not None:
+        acct.label = payload.label.strip()
+    if payload.api_key is not None:
+        acct.api_key_masked = mask_api_key(payload.api_key)
+        acct.api_key_encrypted = encrypt_api_credential(payload.api_key.strip())
+    if payload.api_secret is not None:
+        acct.api_secret_encrypted = encrypt_api_credential(payload.api_secret.strip())
+    if payload.is_active is not None:
+        acct.is_active = payload.is_active
+    if payload.cached_balance_usdt is not None:
+        acct.cached_balance_usdt = Decimal(str(payload.cached_balance_usdt))
+
+    await db.commit()
+    return {"account": _serialize_account(acct)}
+
+
+@router.delete("/{account_id}")
+async def delete_account(
+    account_id: int,
+    user: User = Depends(require_pin_unlocked),
+    db: AsyncSession = Depends(get_db),
+):
+    acct = (
+        await db.execute(
+            select(TradingAccount).where(
+                TradingAccount.id == account_id, TradingAccount.user_id == user.id
+            )
+        )
+    ).scalar_one_or_none()
+    if not acct:
+        raise HTTPException(status_code=404, detail="Account not found")
+
+    await db.delete(acct)
+    await db.commit()
+    return {"status": "deleted", "account_id": account_id}
+
+
+@router.post("/{account_id}/test-connection")
+async def test_account_connection(
+    account_id: int,
+    user: User = Depends(require_pin_unlocked),
+    db: AsyncSession = Depends(get_db),
+):
+    acct = (
+        await db.execute(
+            select(TradingAccount).where(
+                TradingAccount.id == account_id, TradingAccount.user_id == user.id
+            )
+        )
+    ).scalar_one_or_none()
+    if not acct:
+        raise HTTPException(status_code=404, detail="Account not found")
+
+    api_key = decrypt_api_credential(acct.api_key_encrypted)
+    api_secret = decrypt_api_credential(acct.api_secret_encrypted)
+    try:
+        positions = await bot_scheduler.niyam.get_open_positions(api_key, api_secret)
+        acct.last_verified_at = datetime.now(timezone.utc)
+        await db.commit()
+        return {
+            "connected": True,
+            "open_positions_count": len(positions),
+            "verified_at": acct.last_verified_at.isoformat(),
+        }
+    except NiyamAPIError as exc:
+        return {"connected": False, "status_code": exc.status_code, "detail": exc.message}
+    except Exception as exc:
+        return {"connected": False, "detail": str(exc)}
+
+
+@router.post("/seed-sandbox")
+async def seed_sandbox_fleet(
+    target_total: int = 12,
+    user: User = Depends(require_pin_unlocked),
+    db: AsyncSession = Depends(get_db),
+):
+    capped = max(1, min(20, target_total))
+    created = await seed_multi_account_sandbox(db, user.id, target_total=capped)
+    return {"created": created, "target_total": capped}

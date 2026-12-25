@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Login · Supermindlkf</title>
+  <link rel="icon" type="image/png" href="/static/img/favicon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Exo+2:ital,wght@0,700;1,700;1,800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/css/zerodha.css" />
+</head>
+<body>
+  <div class="kite-auth-page">
+    <div class="kite-auth-card">
+      <!-- Supermindlkf Centered Logo & Wordmark -->
+      <div style="text-align:center; margin-bottom:22px;">
+        <div class="auth-brand-banner">
+          <img src="/static/img/supermindlkf-logo.png" alt="Supermindlkf" />
+        </div>
+        <div style="font-size:17px; font-weight:500; color:#444444; letter-spacing:-0.01em;">
+          Login to <span class="brand-wordmark brand-wordmark-light-bg" style="font-size:19px;"><span class="brand-wordmark-silver">Supermind</span><span class="brand-wordmark-gold">lkf</span></span>
+        </div>
+      </div>
+
+      <!-- Step 1: Email / Mobile + Password -->
+      <div id="stepLogin" style="display: {{ 'none' if step == 'pin' else 'block' }};">
+        <form id="loginForm">
+          <div class="form-group">
+            <label for="loginIdentifier" class="form-label">Operator Email or Mobile</label>
+            <input id="loginIdentifier" name="identifier" type="text" class="form-control" autocomplete="username" placeholder="trader@niyam.internal" required />
+          </div>
+          <div class="form-group">
+            <label for="loginPassword" class="form-label">Password</label>
+            <input id="loginPassword" name="password" type="password" class="form-control" autocomplete="current-password" placeholder="Enter password" required />
+          </div>
+          <div id="loginError" style="color: #DF514C; font-size: 12px; min-height: 18px; margin-bottom: 10px;"></div>
+          <button type="submit" class="btn btn-kite btn-block" style="padding: 10px; font-size: 13px;">Login</button>
+        </form>
+      </div>
+
+      <!-- Step 2: 4-Digit Trading PIN Pad -->
+      <div id="stepPin" style="display: {{ 'block' if step == 'pin' else 'none' }}; text-align: center;">
+        <div style="font-size:13px; color:#666666; margin-bottom:4px;">
+          Enter 4-digit Trading PIN to unlock
+        </div>
+        <div style="font-size:11px; color:#9B9B9B;">
+          Multi-Account Terminal (12–20 Accounts)
+        </div>
+
+        <form id="pinForm" onsubmit="event.preventDefault(); submitPin();">
+          <div class="pin-boxes">
+            <input id="pinDigit0" name="pin0" aria-label="PIN digit 1" class="pin-box num" type="password" inputmode="numeric" autocomplete="one-time-code" maxlength="1" data-idx="0" />
+            <input id="pinDigit1" name="pin1" aria-label="PIN digit 2" class="pin-box num" type="password" inputmode="numeric" autocomplete="one-time-code" maxlength="1" data-idx="1" />
+            <input id="pinDigit2" name="pin2" aria-label="PIN digit 3" class="pin-box num" type="password" inputmode="numeric" autocomplete="one-time-code" maxlength="1" data-idx="2" />
+            <input id="pinDigit3" name="pin3" aria-label="PIN digit 4" class="pin-box num" type="password" inputmode="numeric" autocomplete="one-time-code" maxlength="1" data-idx="3" />
+          </div>
+
+          <div id="pinError" style="color: #DF514C; font-size: 12px; min-height: 18px; margin-bottom: 12px;"></div>
+          <button type="submit" id="pinSubmitBtn" class="btn btn-kite btn-block" style="padding: 10px; font-size: 13px;">Continue</button>
+        </form>
+        <button type="button" id="backToLoginBtn" class="btn btn-outline btn-block" style="margin-top: 10px;">Switch Operator Account</button>
+      </div>
+    </div>
+
+    <div class="kite-auth-footer">
+      <div><strong>Supermindlkf · Internal Algo Terminal</strong> · Redis Market Cache · 4-Stage Pipeline</div>
+      <div style="margin-top:4px;">Signed exchange requests require static VPS IP whitelisting. Sessions auto-lock after inactivity.</div>
+    </div>
+  </div>
+
+  <script>
+    const loginForm = document.getElementById("loginForm");
+    const stepLogin = document.getElementById("stepLogin");
+    const stepPin = document.getElementById("stepPin");
+    const pinBoxes = Array.from(document.querySelectorAll(".pin-box"));
+    const pinError = document.getElementById("pinError");
+    const loginError = document.getElementById("loginError");
+
+    function focusFirstPin() {
+      if (pinBoxes[0]) pinBoxes[0].focus();
+    }
+
+    if (stepPin.style.display === "block") {
+      setTimeout(focusFirstPin, 80);
+    }
+
+    loginForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      loginError.textContent = "";
+      try {
+        const res = await fetch("/api/auth/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            identifier: document.getElementById("loginIdentifier").value.trim(),
+            password: document.getElementById("loginPassword").value,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          loginError.textContent = data.detail || "Invalid credentials";
+          return;
+        }
+        stepLogin.style.display = "none";
+        stepPin.style.display = "block";
+        pinBoxes.forEach((b) => (b.value = ""));
+        focusFirstPin();
+      } catch (err) {
+        loginError.textContent = "Network error during login";
+      }
+    });
+
+    async function submitPin() {
+      const pin = pinBoxes.map((b) => b.value).join("");
+      if (!/^\d{4}$/.test(pin)) {
+        pinError.textContent = "Enter all 4 digits";
+        return;
+      }
+      pinError.textContent = "";
+      try {
+        const res = await fetch("/api/auth/verify-pin", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ pin }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          pinError.textContent = data.detail || "Incorrect PIN";
+          pinBoxes.forEach((b) => (b.value = ""));
+          focusFirstPin();
+          return;
+        }
+        window.location.href = "/";
+      } catch (_) {
+        pinError.textContent = "Verification error";
+      }
+    }
+
+    pinBoxes.forEach((box, idx) => {
+      box.addEventListener("input", () => {
+        const val = box.value.replace(/\D/g, "");
+        box.value = val.slice(-1);
+        if (box.value && idx < 3) {
+          pinBoxes[idx + 1].focus();
+        }
+        if (pinBoxes.every((b) => /^\d$/.test(b.value))) {
+          submitPin();
+        }
+      });
+      box.addEventListener("keydown", (e) => {
+        if (e.key === "Backspace" && !box.value && idx > 0) {
+          pinBoxes[idx - 1].value = "";
+          pinBoxes[idx - 1].focus();
+        }
+      });
+    });
+
+    document.getElementById("backToLoginBtn").addEventListener("click", async () => {
+      await fetch("/api/auth/logout", { method: "POST" });
+      stepPin.style.display = "none";
+      stepLogin.style.display = "block";
+    });
+  </script>
+</body>
+</html>

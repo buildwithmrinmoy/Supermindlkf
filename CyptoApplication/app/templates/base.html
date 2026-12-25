@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{% block title %}Supermindlkf · Trading Terminal{% endblock %}</title>
+  <link rel="icon" type="image/png" href="/static/img/favicon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Exo+2:ital,wght@0,700;1,700;1,800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/css/zerodha.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/lightweight-charts@4.2.1/dist/lightweight-charts.standalone.production.js"></script>
+</head>
+<body>
+  <!-- ZERODHA KITE TOP HEADER -->
+  <header class="kite-header">
+    <!-- Left Pinned Ticker Strip (Kite NIFTY / SENSEX style) -->
+    <div class="kite-ticker-strip">
+      <div class="kite-index-item">
+        <span class="kite-index-name">BTCUSDT</span>
+        <span id="hdrBtcPrice" class="kite-index-val num">--</span>
+      </div>
+      <div class="kite-index-item">
+        <span class="kite-index-name">ETHUSDT</span>
+        <span id="hdrEthPrice" class="kite-index-val num">--</span>
+      </div>
+    </div>
+
+    <div class="kite-header-main">
+      <div style="display:flex; align-items:center; height:100%;">
+        <a href="/" class="kite-brand" aria-label="Supermindlkf Home">
+          <img src="/static/img/supermindlkf-mark.png" alt="Supermindlkf logo" class="brand-mark-img" />
+          <span class="brand-wordmark"><span class="brand-wordmark-silver">Supermind</span><span class="brand-wordmark-gold">lkf</span></span>
+        </a>
+
+        <nav class="kite-nav">
+          <a href="/" class="kite-nav-link {{ 'active' if active_tab == 'dashboard' else '' }}">Dashboard</a>
+          <a href="/analytics" class="kite-nav-link {{ 'active' if active_tab == 'analytics' else '' }}">Console Analytics</a>
+          <a href="/accounts" class="kite-nav-link {{ 'active' if active_tab == 'accounts' else '' }}">Accounts</a>
+          <a href="/strategy" class="kite-nav-link {{ 'active' if active_tab == 'strategy' else '' }}">Strategy Bot</a>
+          <a href="/positions" class="kite-nav-link {{ 'active' if active_tab == 'positions' else '' }}">Positions</a>
+          <a href="/history" class="kite-nav-link {{ 'active' if active_tab == 'history' else '' }}">Trade History</a>
+        </nav>
+      </div>
+
+      <div class="kite-header-right">
+        <span id="navModePill" class="pill pill-neutral num">DRY-RUN · IDLE</span>
+
+        <div class="account-switcher">
+          <button id="accountTrigger" type="button" class="account-trigger">
+            <span id="navAvatarCode" class="kite-avatar">A1</span>
+            <div style="text-align:left;">
+              <div id="navActiveLabel" style="font-weight:600; font-size:12px;">Loading...</div>
+              <div id="navActiveKey" style="font-size:10px; color:#9B9B9B;" class="num">--</div>
+            </div>
+            <span style="color:#9B9B9B; font-size:10px;">▼</span>
+          </button>
+          <div id="accountDropdown" class="account-dropdown">
+            <div style="padding:6px 8px; font-size:11px; font-weight:600; color:#666666; border-bottom:1px solid #EEEEEE; margin-bottom:4px;">
+              Switch Trading Account (12–20 Accounts)
+            </div>
+            <div id="accountDropdownList"></div>
+          </div>
+        </div>
+
+        <button type="button" class="btn btn-outline btn-sm" onclick="NiyamPortal.toggleAssistant()">Status Desk</button>
+        <button type="button" class="btn btn-outline btn-sm" onclick="NiyamPortal.lockNow()" title="Lock 4-Digit PIN">Lock PIN</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ZERODHA KITE TWO-PANE SHELL -->
+  <div class="kite-shell">
+    <!-- Persistent Left MarketWatch Sidebar -->
+    <aside class="kite-marketwatch">
+      <div class="mw-search-wrap">
+        <input id="mwSearchInput" type="text" class="mw-search-input" placeholder="Search eg: btcusdt, ethusdt, solusdt..." />
+      </div>
+      <div id="mwList" class="mw-list">
+        <!-- Populated dynamically by app.js -->
+      </div>
+      <div class="mw-footer">
+        <div style="display:flex; justify-content:space-between; margin-bottom:4px;">
+          <span>Niyam Feed</span>
+          <span class="text-green" style="font-weight:600;">Redis Cached</span>
+        </div>
+        <div id="mwFleetStatus" class="num" style="color:#9B9B9B;">0 / 0 bots active</div>
+      </div>
+    </aside>
+
+    <!-- Main Right Workspace -->
+    <main class="kite-workspace">
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+
+  <!-- Minimal Plain-Text Status Assistant Drawer -->
+  <aside id="assistantDrawer" class="assistant-drawer">
+    <div style="padding:12px 16px; border-bottom:1px solid #EEEEEE; display:flex; align-items:center; justify-content:space-between;">
+      <div>
+        <div style="font-weight:600; font-size:13px;">Bot Status Assistant</div>
+        <div style="font-size:11px; color:#9B9B9B;">Live database &amp; indicator diagnostics</div>
+      </div>
+      <button type="button" class="btn btn-outline btn-sm" onclick="NiyamPortal.toggleAssistant()">Close</button>
+    </div>
+
+    <div style="padding:8px 14px; border-bottom:1px solid #EEEEEE; display:flex; flex-wrap:wrap; gap:6px; background:#FAFAFA;">
+      <button type="button" class="btn btn-outline btn-sm" onclick="NiyamPortal.sendAssistantQuery('Why did the last cycle return HOLD?')">Why HOLD?</button>
+      <button type="button" class="btn btn-outline btn-sm" onclick="NiyamPortal.sendAssistantQuery('Show open positions and PnL')">Open PnL</button>
+      <button type="button" class="btn btn-outline btn-sm" onclick="NiyamPortal.sendAssistantQuery('7D analytics summary')">7D Summary</button>
+    </div>
+
+    <div id="assistantLog" style="flex:1; overflow-y:auto; padding:14px; background:#F9F9F9;">
+      <div style="font-size:12px; color:#9B9B9B;">
+        Ask about the active account's last Stage 1 decision, open PnL vs. fee hurdle, or 7-day fleet performance.
+      </div>
+    </div>
+
+    <form style="padding:10px 12px; border-top:1px solid #EEEEEE; display:flex; gap:8px;" onsubmit="event.preventDefault(); NiyamPortal.sendAssistantQuery();">
+      <input id="assistantInput" type="text" class="form-control" placeholder="Ask status or HOLD reason..." />
+      <button type="submit" class="btn btn-primary btn-sm">Send</button>
+    </form>
+  </aside>
+
+  <script src="/static/js/app.js"></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

@@ -1,0 +1,151 @@
+{% extends "base.html" %}
+{% block title %}Strategy Bot Fleet · Niyam Kite{% endblock %}
+
+{% block content %}
+<div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; border-bottom:1px solid #E5E5E5; padding-bottom:12px; margin-bottom:16px;">
+  <div>
+    <h1 style="margin:0; font-size:18px; font-weight:500; color:#444444;">Strategy Bot Fleet Matrix</h1>
+    <div style="font-size:11px; color:#9B9B9B;">4-Stage Niyam Pipeline status, circuit breakers, and live Stage 1 signal telemetry across all accounts</div>
+  </div>
+  <div style="display:flex; flex-wrap:wrap; gap:8px;">
+    <button class="btn btn-primary btn-sm" onclick="bulkAction('START_ALL')">Start All Bots</button>
+    <button class="btn btn-kite btn-sm" onclick="bulkAction('STOP_ALL')">Stop All Bots</button>
+    <button class="btn btn-outline btn-sm" onclick="bulkAction('FORCE_DRY_RUN')">Force All Dry-Run</button>
+    <button class="btn btn-outline btn-sm" onclick="bulkAction('RESET_CIRCUIT_BREAKERS')">Reset All L_consecutive</button>
+  </div>
+</div>
+
+<div class="card" style="margin-bottom:16px;">
+  <div class="card-header">
+    <h3 class="card-title">Per-Account Bot Matrix</h3>
+  </div>
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Account</th>
+          <th>Symbol · Lev</th>
+          <th>Preset</th>
+          <th>Exit Mode</th>
+          <th>Loss Breaker</th>
+          <th>Last Stage 1 Decision</th>
+          <th>State</th>
+          <th style="text-align:right;">Controls</th>
+        </tr>
+      </thead>
+      <tbody id="fleetMatrixBody"></tbody>
+    </table>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header">
+    <div>
+      <h3 class="card-title">Recent Stage 1 Pipeline Signals</h3>
+      <div class="card-subtitle">Latest 40 indicator evaluations across the fleet</div>
+    </div>
+    <button class="btn btn-outline btn-sm" onclick="loadSignals()">Refresh</button>
+  </div>
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Account</th>
+          <th>Symbol</th>
+          <th>Decision</th>
+          <th>Reason</th>
+          <th>Scores (L / S)</th>
+          <th>Price</th>
+          <th>Spread %</th>
+          <th>RSI-14</th>
+          <th>Range R</th>
+        </tr>
+      </thead>
+      <tbody id="signalsBody"></tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  async function loadFleet() {
+    const accounts = await NiyamPortal.loadAccounts();
+    const tbody = document.getElementById("fleetMatrixBody");
+    tbody.innerHTML = accounts
+      .map((a) => {
+        const c = a.bot_config || {};
+        const r = a.runtime_state || {};
+        const decClass = r.last_decision === "LONG" ? "pill-green" : r.last_decision === "SHORT" ? "pill-red" : "pill-neutral";
+        return `
+        <tr>
+          <td style="font-weight:600;">${NiyamPortal.escapeHtml(a.label)}</td>
+          <td class="num">${c.symbol} · ${c.leverage}x (Q=${c.order_quantity})</td>
+          <td style="font-size:11px;">${c.preset_name}</td>
+          <td style="font-size:11px;">${c.exit_mode}</td>
+          <td class="num">${r.l_consecutive} / ${c.max_consecutive_losses}</td>
+          <td><span class="pill ${decClass}">${r.last_decision}</span> <span class="text-muted" style="font-size:11px;">${r.last_reason}</span></td>
+          <td><span class="pill ${c.bot_enabled ? "pill-green" : "pill-neutral"}">${c.bot_enabled ? "RUNNING" : "IDLE"}</span></td>
+          <td style="text-align:right; white-space:nowrap;">
+            <button class="btn btn-outline btn-sm" onclick="toggleBot(${a.id}, ${!c.bot_enabled})">${c.bot_enabled ? "Stop" : "Start"}</button>
+            <button class="btn btn-outline btn-sm" onclick="runOnce(${a.id})">Run 1x</button>
+          </td>
+        </tr>`;
+      })
+      .join("");
+  }
+
+  async function loadSignals() {
+    const res = await NiyamPortal.apiFetch("/api/bot/signals?limit=40");
+    const rows = res.signals || [];
+    const tbody = document.getElementById("signalsBody");
+    if (!rows.length) {
+      tbody.innerHTML = `<tr><td colspan="9" class="text-muted">No Stage 1 signals recorded yet.</td></tr>`;
+      return;
+    }
+    tbody.innerHTML = rows
+      .map((s) => {
+        const cls = s.decision === "LONG" ? "pill-green" : s.decision === "SHORT" ? "pill-red" : "pill-neutral";
+        return `
+        <tr>
+          <td style="font-weight:500;">${NiyamPortal.escapeHtml(s.account_label)}</td>
+          <td>${s.symbol}</td>
+          <td><span class="pill ${cls}">${s.decision}</span></td>
+          <td style="font-size:11px;">${s.reason}</td>
+          <td class="num">${s.s_long}/5 · ${s.s_short}/5</td>
+          <td class="num">$${NiyamPortal.fmtPrice(s.price)}</td>
+          <td class="num">${s.spread_pct !== null ? s.spread_pct.toFixed(3) + "%" : "--"}</td>
+          <td class="num">${s.rsi_14 !== null ? s.rsi_14.toFixed(1) : "--"}</td>
+          <td class="num">${s.range_r !== null ? s.range_r.toFixed(2) : "--"}</td>
+        </tr>`;
+      })
+      .join("");
+  }
+
+  async function toggleBot(id, enable) {
+    await NiyamPortal.apiFetch(`/api/bot/${id}/${enable ? "start" : "stop"}`, { method: "POST" });
+    await loadFleet();
+  }
+
+  async function runOnce(id) {
+    await NiyamPortal.apiFetch(`/api/bot/${id}/run-once`, { method: "POST" });
+    await Promise.all([loadFleet(), loadSignals()]);
+  }
+
+  async function bulkAction(action) {
+    if (!confirm(`Execute ${action} across all accounts?`)) return;
+    await NiyamPortal.apiFetch("/api/bot/bulk-action", {
+      method: "POST",
+      body: JSON.stringify({ action }),
+    });
+    await loadFleet();
+  }
+
+  window.addEventListener("niyam:ready", async () => {
+    await Promise.all([loadFleet(), loadSignals()]);
+  });
+  window.addEventListener("niyam:botTick", async () => {
+    await Promise.all([loadFleet(), loadSignals()]);
+  });
+</script>
+{% endblock %}

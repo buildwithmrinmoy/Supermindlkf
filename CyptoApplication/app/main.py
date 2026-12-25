@@ -1,0 +1,71 @@
+from contextlib import asynccontextmanager
+import logging
+
+from fastapi import FastAPI
+from fastapi.staticfiles import StaticFiles
+
+from app.config import get_settings
+from app.database import AsyncSessionLocal, init_db
+from app.routers import (
+    accounts,
+    analytics,
+    assistant,
+    auth,
+    bot,
+    history,
+    market,
+    pages,
+    positions,
+    ws,
+)
+from app.services.redis_cache import redis_cache
+from app.services.scheduler import bot_scheduler
+from app.services.seed import bootstrap_initial_data
+
+settings = get_settings()
+logging.basicConfig(
+    level=getattr(logging, settings.LOG_LEVEL.upper(), logging.INFO),
+    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+)
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    await init_db()
+    await redis_cache.connect()
+    async with AsyncSessionLocal() as db:
+        await bootstrap_initial_data(db)
+    await bot_scheduler.start()
+    try:
+        yield
+    finally:
+        await bot_scheduler.stop()
+        await redis_cache.close()
+
+
+app = FastAPI(
+    title=settings.APP_NAME,
+    version="1.0.0",
+    docs_url="/api/docs" if settings.APP_ENV != "production" else None,
+    redoc_url=None,
+    lifespan=lifespan,
+)
+
+app.mount("/static", StaticFiles(directory="app/static"), name="static")
+
+app.include_router(pages.router)
+app.include_router(auth.router)
+app.include_router(accounts.router)
+app.include_router(bot.router)
+app.include_router(positions.router)
+app.include_router(history.router)
+app.include_router(analytics.router)
+app.include_router(market.router)
+app.include_router(assistant.router)
+app.include_router(ws.router)
+
+
+@app.get("/health")
+async def health_check():
+    redis_status = await redis_cache.health()
+    return {"status": "ok", "redis": redis_status}

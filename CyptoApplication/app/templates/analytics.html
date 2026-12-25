@@ -1,0 +1,236 @@
+{% extends "base.html" %}
+{% block title %}Console Analytics · Supermindlkf{% endblock %}
+
+{% block content %}
+<div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; border-bottom:1px solid #E5E5E5; padding-bottom:12px; margin-bottom:16px;">
+  <div>
+    <h1 style="margin:0; font-size:18px; font-weight:500; color:#444444;">Console · PnL &amp; Execution Analytics</h1>
+    <div style="font-size:11px; color:#9B9B9B;">Bar graphs, fee-hurdle impact, multi-account comparison, and Stage 1 signal distribution</div>
+  </div>
+
+  <!-- Filter Bar -->
+  <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px;">
+    <select id="filterScope" class="form-select" style="width:auto;">
+      <option value="ALL">All Accounts Combined</option>
+      <option value="ACTIVE">Active Account Only</option>
+    </select>
+    <select id="filterPeriod" class="form-select" style="width:auto;">
+      <option value="24H">24 Hours</option>
+      <option value="7D" selected>7 Days</option>
+      <option value="30D">30 Days</option>
+      <option value="90D">90 Days</option>
+      <option value="ALL">All Time</option>
+    </select>
+    <select id="filterMode" class="form-select" style="width:auto;">
+      <option value="both">Live + Dry-Run</option>
+      <option value="live">Live Only</option>
+      <option value="dry_run">Dry-Run Only</option>
+    </select>
+    <select id="filterSymbol" class="form-select" style="width:auto;">
+      <option value="ALL">All Symbols</option>
+      <option value="BTCUSDT">BTCUSDT</option>
+      <option value="ETHUSDT">ETHUSDT</option>
+      <option value="SOLUSDT">SOLUSDT</option>
+      <option value="BNBUSDT">BNBUSDT</option>
+    </select>
+    <button type="button" class="btn btn-primary btn-sm" onclick="exportAnalyticsCsv()">Export CSV</button>
+  </div>
+</div>
+
+<!-- 6-Card Console KPI Strip -->
+<div class="kpi-strip">
+  <div class="kpi-card">
+    <div class="kpi-label">Net Realized PnL</div>
+    <div id="kpiNetPnl" class="kpi-value num">$0.00</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">Gross PnL / Fees</div>
+    <div id="kpiGrossFees" class="kpi-value num" style="font-size:15px;">$0.00 / $0.00</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">Win Rate</div>
+    <div id="kpiWinRate" class="kpi-value num">0.0%</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">Profit Factor</div>
+    <div id="kpiProfitFactor" class="kpi-value num">0.00</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">Average ROE %</div>
+    <div id="kpiAvgRoe" class="kpi-value num">0.00%</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">Max Drawdown</div>
+    <div id="kpiDrawdown" class="kpi-value num text-red">$0.00</div>
+  </div>
+</div>
+
+<!-- Row 1: Daily Net PnL Bar Graph + Gross vs Fees Grouped Bar Graph -->
+<div class="analytics-grid-2">
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <h3 class="card-title">Daily Net PnL Bar Graph</h3>
+        <div class="card-subtitle">Realized Net PnL per day (#4CAF50 profit · #DF514C loss)</div>
+      </div>
+    </div>
+    <div style="height:260px;"><canvas id="chartDailyNetPnl"></canvas></div>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <h3 class="card-title">Gross PnL vs. Fees Paid (Grouped Bar)</h3>
+        <div class="card-subtitle">Fee drag against gross realized gains</div>
+      </div>
+    </div>
+    <div style="height:260px;"><canvas id="chartGrossVsFees"></canvas></div>
+  </div>
+</div>
+
+<!-- Row 2: Multi-Account Comparison Bar Graph + Stage 1 Decision Distribution Bar Graph -->
+<div class="analytics-grid-2">
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <h3 class="card-title">Multi-Account Performance Bar Graph</h3>
+        <div class="card-subtitle">Net PnL across all accounts (click any bar to switch account)</div>
+      </div>
+    </div>
+    <div style="height:270px;"><canvas id="chartAccountComparison"></canvas></div>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <h3 class="card-title">Stage 1 Decision &amp; Hold-Reason Bar Graph</h3>
+        <div class="card-subtitle">Signal frequency and filter blocks across cycles</div>
+      </div>
+    </div>
+    <div style="height:270px;"><canvas id="chartDecisionDist"></canvas></div>
+  </div>
+</div>
+
+<!-- Row 3: Cumulative Equity Curve + Exit Mode Donut -->
+<div class="analytics-grid-2">
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <h3 class="card-title">Cumulative Equity Curve</h3>
+        <div class="card-subtitle">Running cumulative Net PnL across closed trades</div>
+      </div>
+    </div>
+    <div style="height:240px;"><canvas id="chartEquityCurve"></canvas></div>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <h3 class="card-title">Exit Mode Breakdown</h3>
+        <div class="card-subtitle">Take-Profit vs. Stop-Loss vs. Manual Close</div>
+      </div>
+    </div>
+    <div style="height:240px;"><canvas id="chartExitDonut"></canvas></div>
+  </div>
+</div>
+
+<!-- Symbol Breakdown Table -->
+<div class="card">
+  <div class="card-header">
+    <div>
+      <h3 class="card-title">Symbol Performance Breakdown</h3>
+      <div class="card-subtitle">Aggregated closed-trade metrics by perpetual pair</div>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Symbol</th>
+          <th>Trades</th>
+          <th>Win %</th>
+          <th>Avg Hold</th>
+          <th>Gross PnL</th>
+          <th>Total Fees</th>
+          <th>Net PnL</th>
+          <th>Avg ROE %</th>
+        </tr>
+      </thead>
+      <tbody id="symbolTableBody">
+        <tr><td colspan="8" class="text-muted">Loading analytics...</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/js/charts_analytics.js"></script>
+<script>
+  async function loadAnalytics() {
+    const scope = document.getElementById("filterScope").value;
+    const period = document.getElementById("filterPeriod").value;
+    const mode = document.getElementById("filterMode").value;
+    const symbol = document.getElementById("filterSymbol").value;
+    const acctParam = scope === "ACTIVE" && NiyamPortal.activeAccountId ? NiyamPortal.activeAccountId : "all";
+
+    const data = await NiyamPortal.apiFetch(
+      `/api/analytics/overview?account_id=${acctParam}&period=${period}&mode=${mode}&symbol=${symbol}`
+    );
+
+    const k = data.kpis;
+    const netEl = document.getElementById("kpiNetPnl");
+    netEl.textContent = NiyamPortal.fmtUsd(k.net_pnl, true);
+    netEl.className = `kpi-value num ${k.net_pnl >= 0 ? "text-green" : "text-red"}`;
+
+    document.getElementById("kpiGrossFees").textContent =
+      `${NiyamPortal.fmtUsd(k.gross_pnl, true)} / $${k.total_fees.toFixed(2)}`;
+    document.getElementById("kpiWinRate").textContent = `${k.win_rate_pct.toFixed(1)}% (${k.wins}/${k.total_trades})`;
+    document.getElementById("kpiProfitFactor").textContent = k.profit_factor.toFixed(2);
+    const roeEl = document.getElementById("kpiAvgRoe");
+    roeEl.textContent = `${k.avg_roe_pct >= 0 ? "+" : ""}${k.avg_roe_pct.toFixed(2)}%`;
+    roeEl.className = `kpi-value num ${k.avg_roe_pct >= 0 ? "text-green" : "text-red"}`;
+    document.getElementById("kpiDrawdown").textContent = NiyamPortal.fmtUsd(k.max_drawdown, true);
+
+    AnalyticsCharts.renderAll(data);
+
+    const tbody = document.getElementById("symbolTableBody");
+    const rows = data.symbol_breakdown || [];
+    if (!rows.length) {
+      tbody.innerHTML = `<tr><td colspan="8" class="text-muted">No closed trades match current filters.</td></tr>`;
+      return;
+    }
+    tbody.innerHTML = rows
+      .map(
+        (r) => `
+        <tr>
+          <td style="font-weight:600;">${r.symbol}</td>
+          <td class="num">${r.trades} (${r.wins}W / ${r.losses}L)</td>
+          <td class="num">${r.win_rate_pct.toFixed(1)}%</td>
+          <td class="num">${r.avg_hold_seconds.toFixed(0)}s</td>
+          <td class="num ${r.gross_pnl >= 0 ? "text-green" : "text-red"}">${NiyamPortal.fmtUsd(r.gross_pnl, true)}</td>
+          <td class="num">$${r.total_fees.toFixed(2)}</td>
+          <td class="num ${r.net_pnl >= 0 ? "text-green" : "text-red"}" style="font-weight:600;">${NiyamPortal.fmtUsd(r.net_pnl, true)}</td>
+          <td class="num ${r.avg_roe_pct >= 0 ? "text-green" : "text-red"}">${r.avg_roe_pct >= 0 ? "+" : ""}${r.avg_roe_pct.toFixed(2)}%</td>
+        </tr>
+      `
+      )
+      .join("");
+  }
+
+  function exportAnalyticsCsv() {
+    const scope = document.getElementById("filterScope").value;
+    const period = document.getElementById("filterPeriod").value;
+    const acctParam = scope === "ACTIVE" && NiyamPortal.activeAccountId ? NiyamPortal.activeAccountId : "all";
+    window.location.href = `/api/analytics/export-csv?account_id=${acctParam}&period=${period}`;
+  }
+
+  ["filterScope", "filterPeriod", "filterMode", "filterSymbol"].forEach((id) => {
+    document.getElementById(id).addEventListener("change", loadAnalytics);
+  });
+
+  window.addEventListener("niyam:ready", loadAnalytics);
+  window.addEventListener("niyam:accountChanged", loadAnalytics);
+  window.addEventListener("niyam:reloadAnalytics", loadAnalytics);
+</script>
+{% endblock %}

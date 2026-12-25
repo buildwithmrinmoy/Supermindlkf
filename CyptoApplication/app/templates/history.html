@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% block title %}Trade History · Niyam Kite{% endblock %}
+
+{% block content %}
+<div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; border-bottom:1px solid #E5E5E5; padding-bottom:12px; margin-bottom:16px;">
+  <div>
+    <h1 style="margin:0; font-size:18px; font-weight:500; color:#444444;">Trade &amp; Order History</h1>
+    <div style="font-size:11px; color:#9B9B9B;">Stage 4 closed positions and signed order audit trail</div>
+  </div>
+  <div style="display:flex; gap:8px;">
+    <select id="histScope" class="form-select" style="width:auto;" onchange="loadHistory()">
+      <option value="all">All Accounts</option>
+      <option value="active">Active Account Only</option>
+    </select>
+    <select id="histMode" class="form-select" style="width:auto;" onchange="loadHistory()">
+      <option value="both">Live + Dry-Run</option>
+      <option value="live">Live Only</option>
+      <option value="dry_run">Dry-Run Only</option>
+    </select>
+    <a href="/api/analytics/export-csv" class="btn btn-primary btn-sm" style="text-decoration:none;">Export CSV</a>
+  </div>
+</div>
+
+<div class="card">
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Closed (UTC)</th>
+          <th>Account</th>
+          <th>Symbol · Side</th>
+          <th>Mode</th>
+          <th>Qty</th>
+          <th>Entry → Exit</th>
+          <th>Gross PnL</th>
+          <th>Fees</th>
+          <th>Net PnL</th>
+          <th>ROE %</th>
+          <th>Exit Reason</th>
+        </tr>
+      </thead>
+      <tbody id="historyBody">
+        <tr><td colspan="11" class="text-muted">Loading trade history...</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  async function loadHistory() {
+    const scope = document.getElementById("histScope").value;
+    const mode = document.getElementById("histMode").value;
+    const acctPart = scope === "active" && NiyamPortal.activeAccountId ? `&account_id=${NiyamPortal.activeAccountId}` : "";
+    const res = await NiyamPortal.apiFetch(`/api/history/trades?mode=${mode}${acctPart}`);
+    const rows = res.trades || [];
+    const tbody = document.getElementById("historyBody");
+    if (!rows.length) {
+      tbody.innerHTML = `<tr><td colspan="11" class="text-muted">No closed trades recorded yet.</td></tr>`;
+      return;
+    }
+    tbody.innerHTML = rows
+      .map((t) => {
+        const dt = t.closed_at_ms ? new Date(t.closed_at_ms).toISOString().slice(0, 16).replace("T", " ") : "--";
+        const fees = t.fee_entry + t.fee_exit;
+        return `
+        <tr>
+          <td class="num text-muted" style="font-size:11px;">${dt}</td>
+          <td style="font-weight:500;">${NiyamPortal.escapeHtml(t.account_label)}</td>
+          <td>${t.symbol} <span class="pill ${t.side === "LONG" ? "pill-blue" : "pill-orange"}">${t.side}</span></td>
+          <td><span class="pill ${t.is_dry_run ? "pill-neutral" : "pill-blue"}">${t.is_dry_run ? "DRY" : "LIVE"}</span></td>
+          <td class="num">${t.quantity}</td>
+          <td class="num">$${NiyamPortal.fmtPrice(t.entry_price)} → $${NiyamPortal.fmtPrice(t.exit_price)}</td>
+          <td class="num ${t.pnl_realized >= 0 ? "text-green" : "text-red"}">${NiyamPortal.fmtUsd(t.pnl_realized, true)}</td>
+          <td class="num">$${fees.toFixed(2)}</td>
+          <td class="num ${t.pnl_net >= 0 ? "text-green" : "text-red"}" style="font-weight:600;">${NiyamPortal.fmtUsd(t.pnl_net, true)}</td>
+          <td class="num ${t.roe_pct >= 0 ? "text-green" : "text-red"}">${t.roe_pct >= 0 ? "+" : ""}${t.roe_pct.toFixed(2)}%</td>
+          <td style="font-size:11px;">${t.exit_reason || "--"}</td>
+        </tr>`;
+      })
+      .join("");
+  }
+
+  window.addEventListener("niyam:ready", loadHistory);
+  window.addEventListener("niyam:accountChanged", loadHistory);
+</script>
+{% endblock %}
