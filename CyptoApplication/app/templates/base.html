@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Exo+2:ital,wght@0,700;1,700;1,800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/static/css/zerodha.css" />
+  <link rel="stylesheet" href="/static/css/zerodha.css?v=3" />
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
   <script src="https://unpkg.com/lightweight-charts@4.2.1/dist/lightweight-charts.standalone.production.js"></script>
 </head>
@@ -37,10 +37,8 @@
         <nav id="primaryNav" class="kite-nav" aria-label="Primary Navigation">
           <a href="/" data-nav-item data-order="0" class="kite-nav-link {{ 'active' if active_tab == 'dashboard' else '' }}">Dashboard</a>
           <a href="/analytics" data-nav-item data-order="1" class="kite-nav-link {{ 'active' if active_tab == 'analytics' else '' }}">Console Analytics</a>
-          <a href="/accounts" data-nav-item data-order="2" class="kite-nav-link {{ 'active' if active_tab == 'accounts' else '' }}">My Account</a>
-          <a href="/strategy" data-nav-item data-order="3" class="kite-nav-link {{ 'active' if active_tab == 'strategy' else '' }}">Strategy Bot</a>
-          <a href="/positions" data-nav-item data-order="4" class="kite-nav-link {{ 'active' if active_tab == 'positions' else '' }}">Positions</a>
-          <a href="/history" data-nav-item data-order="5" class="kite-nav-link {{ 'active' if active_tab == 'history' else '' }}">Trade History</a>
+          <a href="/strategy" data-nav-item data-order="2" class="kite-nav-link {{ 'active' if active_tab == 'strategy' else '' }}">Strategy Bot</a>
+          <a href="/positions" data-nav-item data-order="3" class="kite-nav-link {{ 'active' if active_tab == 'positions' else '' }}">Positions</a>
         </nav>
       </div>
 
@@ -63,9 +61,10 @@
           <button type="button" data-action-item data-order="2" class="btn btn-outline btn-sm header-action-btn" onclick="NiyamPortal.logoutNow()" title="Sign out">Logout</button>
         </div>
 
-        <div id="moreMenuWrap" class="more-menu-wrap" style="display:none;">
-          <button id="moreMenuBtn" type="button" class="btn btn-outline btn-sm more-menu-btn" aria-label="More options" aria-expanded="false" title="More options">
-            <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+        <div id="moreMenuWrap" class="more-menu-wrap">
+          <button id="moreMenuBtn" type="button" class="btn btn-outline btn-sm more-menu-btn {{ 'more-active' if active_tab in ['accounts', 'history'] else '' }}" aria-label="More navigation and actions" aria-expanded="false" title="More">
+            <span>More</span>
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
               <circle cx="8" cy="3" r="1.4"/>
               <circle cx="8" cy="8" r="1.4"/>
               <circle cx="8" cy="13" r="1.4"/>
@@ -73,6 +72,10 @@
           </button>
           <div id="moreMenuDropdown" class="more-menu-dropdown" role="menu">
             <div id="moreNavSection" class="more-menu-section"></div>
+            <div id="moreFixedNavSection" class="more-menu-section">
+              <a href="/accounts" class="kite-nav-link {{ 'active' if active_tab == 'accounts' else '' }}">My Account</a>
+              <a href="/history" class="kite-nav-link {{ 'active' if active_tab == 'history' else '' }}">Trade History</a>
+            </div>
             <div id="moreDivider" class="more-menu-divider" style="display:none;"></div>
             <div id="moreActionSection" class="more-menu-section"></div>
           </div>
@@ -141,7 +144,7 @@
     </form>
   </aside>
 
-  <script src="/static/js/app.js"></script>
+  <script src="/static/js/app.js?v=3"></script>
   {% block scripts %}{% endblock %}
 </body>
 </html>

@@ -55,14 +55,14 @@ html, body {
 }
 
 .kite-ticker-strip {
-  width: 320px;
+  width: 280px;
   flex-shrink: 0;
   border-right: 1px solid #E5E5E5;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 14px;
-  gap: 10px;
+  padding: 0 12px;
+  gap: 8px;
   background: var(--bg-canvas);
 }
 
@@ -253,9 +253,15 @@ html, body {
 }
 
 .more-menu-btn {
-  padding: 4px 6px !important;
-  min-width: 30px;
+  padding: 4px 8px !important;
   height: 28px;
+  gap: 3px;
+}
+
+.more-menu-btn.more-active {
+  border-color: var(--kite-orange);
+  color: var(--kite-orange);
+  background: var(--kite-orange-soft);
 }
 
 .more-menu-dropdown {
@@ -324,7 +330,7 @@ html, body {
 }
 
 .kite-marketwatch {
-  width: 320px;
+  width: 280px;
   flex-shrink: 0;
   background: var(--bg-canvas);
   border-right: 1px solid #E5E5E5;
@@ -594,7 +600,7 @@ html, body {
   font-weight: 600;
   font-size: 12px;
   line-height: 1.2;
-  max-width: 115px;
+  max-width: 96px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

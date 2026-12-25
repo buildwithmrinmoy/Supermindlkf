@@ -309,13 +309,12 @@ window.NiyamPortal = {
     const headerMain = document.getElementById("kiteHeaderMain");
     const primaryNav = document.getElementById("primaryNav");
     const headerActions = document.getElementById("headerActions");
-    const moreWrap = document.getElementById("moreMenuWrap");
     const moreNav = document.getElementById("moreNavSection");
     const moreActions = document.getElementById("moreActionSection");
     const moreDivider = document.getElementById("moreDivider");
-    if (!headerMain || !primaryNav || !headerActions || !moreWrap || !moreNav || !moreActions) return;
+    if (!headerMain || !primaryNav || !headerActions || !moreNav || !moreActions) return;
 
-    // 1. Restore all nav links & action buttons back to the top bar in original order
+    // 1. Restore dynamic nav links & action buttons back to top bar in original order
     const allNav = Array.from(document.querySelectorAll("[data-nav-item]")).sort(
       (a, b) => Number(a.dataset.order) - Number(b.dataset.order)
     );
@@ -326,7 +325,6 @@ window.NiyamPortal = {
     );
     allActions.forEach((el) => headerActions.appendChild(el));
 
-    moreWrap.style.display = "none";
     if (moreDivider) moreDivider.style.display = "none";
 
     const overflows = () => {
@@ -337,16 +335,7 @@ window.NiyamPortal = {
       return false;
     };
 
-    if (!overflows()) {
-      const dd = document.getElementById("moreMenuDropdown");
-      const btn = document.getElementById("moreMenuBtn");
-      if (dd) dd.classList.remove("open");
-      if (btn) btn.setAttribute("aria-expanded", "false");
-      return;
-    }
-
-    // 2. Show 3-dot overflow trigger and move non-fitting items from right to left (zero duplicates)
-    moreWrap.style.display = "inline-flex";
+    // 2. Move any overflowing items into the More dropdown (My Account & Trade History always stay inside More)
     let guard = 20;
     while (overflows() && guard-- > 0) {
       if (headerActions.lastElementChild) {
@@ -359,8 +348,7 @@ window.NiyamPortal = {
     }
 
     if (moreDivider) {
-      moreDivider.style.display =
-        moreNav.children.length > 0 && moreActions.children.length > 0 ? "block" : "none";
+      moreDivider.style.display = moreActions.children.length > 0 ? "block" : "none";
     }
   },
 
