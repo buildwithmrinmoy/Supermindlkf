@@ -91,8 +91,17 @@ html, body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding-left: 18px;
-  gap: 14px;
+  padding-left: 14px;
+  gap: 10px;
+}
+
+.kite-header-left {
+  display: flex;
+  align-items: center;
+  height: 100%;
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
 }
 
 .kite-brand {
@@ -192,21 +201,23 @@ html, body {
   display: flex;
   align-items: stretch;
   height: 100%;
-  gap: 4px;
-  margin-left: 14px;
+  gap: 2px;
+  margin-left: 10px;
+  min-width: 0;
 }
 
 .kite-nav-link {
   display: inline-flex;
   align-items: center;
-  padding: 0 12px;
+  padding: 0 9px;
   text-decoration: none;
   color: var(--text-secondary);
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 400;
   border-bottom: 2px solid transparent;
   transition: color 0.12s ease, border-color 0.12s ease;
   white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .kite-nav-link:hover {
@@ -222,7 +233,88 @@ html, body {
 .kite-header-right {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.header-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.more-menu-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.more-menu-btn {
+  padding: 4px 6px !important;
+  min-width: 30px;
+  height: 28px;
+}
+
+.more-menu-dropdown {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  width: 210px;
+  background: var(--bg-canvas);
+  border: 1px solid var(--border-input);
+  border-radius: 4px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
+  z-index: 70;
+  display: none;
+  flex-direction: column;
+  padding: 6px;
+}
+
+.more-menu-dropdown.open {
+  display: flex;
+}
+
+.more-menu-section {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.more-menu-divider {
+  height: 1px;
+  background: var(--border-hairline);
+  margin: 6px 2px;
+}
+
+.more-menu-dropdown .kite-nav-link,
+.more-menu-dropdown .header-action-btn {
+  width: 100%;
+  justify-content: flex-start;
+  padding: 8px 10px;
+  border: none;
+  border-bottom: none;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 12.5px;
+  font-weight: 500;
+  text-align: left;
+  height: auto;
+}
+
+.more-menu-dropdown .kite-nav-link:hover,
+.more-menu-dropdown .header-action-btn:hover {
+  background: var(--bg-hover);
+  color: var(--kite-orange);
+}
+
+.more-menu-dropdown .kite-nav-link.active {
+  background: var(--kite-orange-soft);
+  color: var(--kite-orange);
+  font-weight: 600;
 }
 
 /* ================= KITE TWO-PANE SHELL ================= */
@@ -394,6 +486,7 @@ html, body {
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.02em;
+  white-space: nowrap;
 }
 
 .pill-green { background: var(--kite-green-soft); color: #2E7D32; }
@@ -480,15 +573,37 @@ html, body {
 .account-trigger {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
   background: var(--bg-canvas);
   border: 1px solid var(--border-hairline);
   border-radius: 3px;
-  padding: 4px 10px;
+  padding: 3px 8px;
   cursor: pointer;
   color: var(--text-primary);
   font-size: 12px;
   font-family: inherit;
+  white-space: nowrap;
+}
+
+.nav-account-text {
+  text-align: left;
+  min-width: 0;
+}
+
+.nav-active-label {
+  font-weight: 600;
+  font-size: 12px;
+  line-height: 1.2;
+  max-width: 115px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nav-active-key {
+  font-size: 10px;
+  color: #9B9B9B;
+  line-height: 1.2;
 }
 
 .account-trigger:hover { background: var(--bg-hover); }
@@ -736,9 +851,12 @@ table.data-table tr:hover td { background: #FAFAFA; }
 @media (max-width: 960px) {
   .kite-ticker-strip,
   .kite-marketwatch { display: none; }
-  .kite-nav { display: none; }
+  .kite-header { padding: 0 12px 0 0; }
+  .kite-header-main { padding-left: 12px; }
 }
 
 @media (max-width: 640px) {
   .kpi-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .nav-account-text { display: none; }
+  #navModePill { display: none; }
 }

@@ -121,6 +121,7 @@ window.NiyamPortal = {
       const isRun = active.bot_config ? active.bot_config.bot_enabled : false;
       modePill.className = isDry ? "pill pill-neutral" : "pill pill-blue";
       modePill.textContent = `${isDry ? "DRY-RUN" : "LIVE"} · ${isRun ? "RUNNING" : "IDLE"}`;
+      if (typeof this.layoutHeader === "function") this.layoutHeader();
     }
 
     if (fleetStatusEl) {
@@ -304,6 +305,65 @@ window.NiyamPortal = {
     window.location.href = "/login?step=login";
   },
 
+  layoutHeader() {
+    const headerMain = document.getElementById("kiteHeaderMain");
+    const primaryNav = document.getElementById("primaryNav");
+    const headerActions = document.getElementById("headerActions");
+    const moreWrap = document.getElementById("moreMenuWrap");
+    const moreNav = document.getElementById("moreNavSection");
+    const moreActions = document.getElementById("moreActionSection");
+    const moreDivider = document.getElementById("moreDivider");
+    if (!headerMain || !primaryNav || !headerActions || !moreWrap || !moreNav || !moreActions) return;
+
+    // 1. Restore all nav links & action buttons back to the top bar in original order
+    const allNav = Array.from(document.querySelectorAll("[data-nav-item]")).sort(
+      (a, b) => Number(a.dataset.order) - Number(b.dataset.order)
+    );
+    allNav.forEach((el) => primaryNav.appendChild(el));
+
+    const allActions = Array.from(document.querySelectorAll("[data-action-item]")).sort(
+      (a, b) => Number(a.dataset.order) - Number(b.dataset.order)
+    );
+    allActions.forEach((el) => headerActions.appendChild(el));
+
+    moreWrap.style.display = "none";
+    if (moreDivider) moreDivider.style.display = "none";
+
+    const overflows = () => {
+      const leftEl = document.getElementById("kiteHeaderLeft");
+      if (!leftEl) return false;
+      if (headerMain.scrollWidth > headerMain.clientWidth + 1) return true;
+      if (leftEl.scrollWidth > leftEl.clientWidth + 1) return true;
+      return false;
+    };
+
+    if (!overflows()) {
+      const dd = document.getElementById("moreMenuDropdown");
+      const btn = document.getElementById("moreMenuBtn");
+      if (dd) dd.classList.remove("open");
+      if (btn) btn.setAttribute("aria-expanded", "false");
+      return;
+    }
+
+    // 2. Show 3-dot overflow trigger and move non-fitting items from right to left (zero duplicates)
+    moreWrap.style.display = "inline-flex";
+    let guard = 20;
+    while (overflows() && guard-- > 0) {
+      if (headerActions.lastElementChild) {
+        moreActions.prepend(headerActions.lastElementChild);
+      } else if (primaryNav.lastElementChild) {
+        moreNav.prepend(primaryNav.lastElementChild);
+      } else {
+        break;
+      }
+    }
+
+    if (moreDivider) {
+      moreDivider.style.display =
+        moreNav.children.length > 0 && moreActions.children.length > 0 ? "block" : "none";
+    }
+  },
+
   toggleAssistant() {
     const drawer = document.getElementById("assistantDrawer");
     if (drawer) drawer.classList.toggle("open");
@@ -345,6 +405,33 @@ document.addEventListener("DOMContentLoaded", async () => {
   const mwSearch = document.getElementById("mwSearchInput");
   if (mwSearch) {
     mwSearch.addEventListener("input", () => NiyamPortal.renderMarketWatch());
+  }
+
+  const moreBtn = document.getElementById("moreMenuBtn");
+  const moreDd = document.getElementById("moreMenuDropdown");
+  if (moreBtn && moreDd) {
+    moreBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const isOpen = moreDd.classList.toggle("open");
+      moreBtn.setAttribute("aria-expanded", isOpen ? "true" : "false");
+    });
+    document.addEventListener("click", () => {
+      moreDd.classList.remove("open");
+      moreBtn.setAttribute("aria-expanded", "false");
+    });
+    moreDd.addEventListener("click", (e) => {
+      if (e.target.closest("button") || e.target.closest("a")) {
+        moreDd.classList.remove("open");
+        moreBtn.setAttribute("aria-expanded", "false");
+      }
+    });
+  }
+
+  NiyamPortal.layoutHeader();
+  window.addEventListener("resize", () => NiyamPortal.layoutHeader());
+  const headerMainEl = document.getElementById("kiteHeaderMain");
+  if (headerMainEl && typeof ResizeObserver !== "undefined") {
+    new ResizeObserver(() => NiyamPortal.layoutHeader()).observe(headerMainEl);
   }
 
   if (document.getElementById("navActiveLabel")) {

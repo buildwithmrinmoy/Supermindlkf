@@ -27,39 +27,56 @@
       </div>
     </div>
 
-    <div class="kite-header-main">
-      <div style="display:flex; align-items:center; height:100%;">
+    <div id="kiteHeaderMain" class="kite-header-main">
+      <div id="kiteHeaderLeft" class="kite-header-left">
         <a href="/" class="kite-brand" aria-label="Supermindlkf Home">
           <img src="/static/img/supermindlkf-mark.png" alt="Supermindlkf logo" class="brand-mark-img" />
           <span class="brand-wordmark"><span class="brand-wordmark-silver">Supermind</span><span class="brand-wordmark-gold">lkf</span></span>
         </a>
 
-        <nav class="kite-nav">
-          <a href="/" class="kite-nav-link {{ 'active' if active_tab == 'dashboard' else '' }}">Dashboard</a>
-          <a href="/analytics" class="kite-nav-link {{ 'active' if active_tab == 'analytics' else '' }}">Console Analytics</a>
-          <a href="/accounts" class="kite-nav-link {{ 'active' if active_tab == 'accounts' else '' }}">My Account</a>
-          <a href="/strategy" class="kite-nav-link {{ 'active' if active_tab == 'strategy' else '' }}">Strategy Bot</a>
-          <a href="/positions" class="kite-nav-link {{ 'active' if active_tab == 'positions' else '' }}">Positions</a>
-          <a href="/history" class="kite-nav-link {{ 'active' if active_tab == 'history' else '' }}">Trade History</a>
+        <nav id="primaryNav" class="kite-nav" aria-label="Primary Navigation">
+          <a href="/" data-nav-item data-order="0" class="kite-nav-link {{ 'active' if active_tab == 'dashboard' else '' }}">Dashboard</a>
+          <a href="/analytics" data-nav-item data-order="1" class="kite-nav-link {{ 'active' if active_tab == 'analytics' else '' }}">Console Analytics</a>
+          <a href="/accounts" data-nav-item data-order="2" class="kite-nav-link {{ 'active' if active_tab == 'accounts' else '' }}">My Account</a>
+          <a href="/strategy" data-nav-item data-order="3" class="kite-nav-link {{ 'active' if active_tab == 'strategy' else '' }}">Strategy Bot</a>
+          <a href="/positions" data-nav-item data-order="4" class="kite-nav-link {{ 'active' if active_tab == 'positions' else '' }}">Positions</a>
+          <a href="/history" data-nav-item data-order="5" class="kite-nav-link {{ 'active' if active_tab == 'history' else '' }}">Trade History</a>
         </nav>
       </div>
 
-      <div class="kite-header-right">
+      <div id="kiteHeaderRight" class="kite-header-right">
         <span id="navModePill" class="pill pill-neutral num">DRY-RUN · IDLE</span>
 
         <div class="account-switcher">
           <a href="/accounts" class="account-trigger" style="text-decoration:none;">
             <span id="navAvatarCode" class="kite-avatar">U1</span>
-            <div style="text-align:left;">
-              <div id="navActiveLabel" style="font-weight:600; font-size:12px;">Loading...</div>
-              <div id="navActiveKey" style="font-size:10px; color:#9B9B9B;" class="num">--</div>
+            <div id="navAccountText" class="nav-account-text">
+              <div id="navActiveLabel" class="nav-active-label">Loading...</div>
+              <div id="navActiveKey" class="nav-active-key num">--</div>
             </div>
           </a>
         </div>
 
-        <button type="button" class="btn btn-outline btn-sm" onclick="NiyamPortal.toggleAssistant()">Status Desk</button>
-        <button type="button" class="btn btn-outline btn-sm" onclick="NiyamPortal.lockNow()" title="Lock 4-Digit PIN">Lock PIN</button>
-        <button type="button" class="btn btn-outline btn-sm" onclick="NiyamPortal.logoutNow()" title="Sign out">Logout</button>
+        <div id="headerActions" class="header-actions">
+          <button type="button" data-action-item data-order="0" class="btn btn-outline btn-sm header-action-btn" onclick="NiyamPortal.toggleAssistant()">Status Desk</button>
+          <button type="button" data-action-item data-order="1" class="btn btn-outline btn-sm header-action-btn" onclick="NiyamPortal.lockNow()" title="Lock 4-Digit PIN">Lock PIN</button>
+          <button type="button" data-action-item data-order="2" class="btn btn-outline btn-sm header-action-btn" onclick="NiyamPortal.logoutNow()" title="Sign out">Logout</button>
+        </div>
+
+        <div id="moreMenuWrap" class="more-menu-wrap" style="display:none;">
+          <button id="moreMenuBtn" type="button" class="btn btn-outline btn-sm more-menu-btn" aria-label="More options" aria-expanded="false" title="More options">
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+              <circle cx="8" cy="3" r="1.4"/>
+              <circle cx="8" cy="8" r="1.4"/>
+              <circle cx="8" cy="13" r="1.4"/>
+            </svg>
+          </button>
+          <div id="moreMenuDropdown" class="more-menu-dropdown" role="menu">
+            <div id="moreNavSection" class="more-menu-section"></div>
+            <div id="moreDivider" class="more-menu-divider" style="display:none;"></div>
+            <div id="moreActionSection" class="more-menu-section"></div>
+          </div>
+        </div>
       </div>
     </div>
   </header>
