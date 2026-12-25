@@ -336,7 +336,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     try {
       await Promise.all([
         NiyamPortal.loadAccounts(),
-        NiyamPortal.loadPreferences(),
+        NiyamPortal.loadPreferencesOrRetry(),
         NiyamPortal.loadContracts(),
       ]);
       NiyamPortal.refreshMarketWatch();
@@ -354,6 +354,8 @@ document.addEventListener("DOMContentLoaded", async () => {
       }, 3000);
       NiyamPortal.connectWebSocket();
       window.dispatchEvent(new CustomEvent("niyam:ready"));
-    } catch (_) {}
+    } catch (err) {
+      NiyamUI.toast(`The page could not load: ${err.message} Refresh to try again.`, "error");
+    }
   }
 });

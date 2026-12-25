@@ -233,8 +233,8 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="/static/js/price_chart.js?v=7"></script>
-<script src="/static/js/charts_dashboard.js?v=7"></script>
+<script src="/static/js/price_chart.js?v=8"></script>
+<script src="/static/js/charts_dashboard.js?v=8"></script>
 <script>
   const $ = (id) => document.getElementById(id);
   const tone = (v) => (v >= 0 ? "text-green" : "text-red");
@@ -602,6 +602,7 @@
   }
 
   window.addEventListener("niyam:contracts", fillSymbolOptions);
+  window.addEventListener("niyam:prefsLoaded", () => refreshPriceChart());
   window.addEventListener("niyam:ready", async () => {
     PriceChart.init($("lwPriceChart"));
     fillSymbolOptions();

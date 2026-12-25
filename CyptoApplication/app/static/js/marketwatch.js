@@ -27,7 +27,27 @@ Object.assign(NiyamPortal, {
     this.prefs = await this.apiFetch("/api/preferences");
   },
 
+  // Saved settings are optional: prices, chart and orders must work without them.
+  async loadPreferencesOrRetry(firstTry = true) {
+    try {
+      await this.loadPreferences();
+      if (!firstTry) {
+        this.renderMarketWatch();
+        this.renderMwSettings();
+        window.dispatchEvent(new CustomEvent("niyam:prefsLoaded"));
+      }
+    } catch (_) {
+      if (firstTry) NiyamUI.toast("Your saved settings did not load. Using the defaults for now.", "error");
+      setTimeout(() => this.loadPreferencesOrRetry(false), 15000);
+    }
+  },
+
   async savePreferences(changes) {
+    // Saving now would replace the stored settings with defaults.
+    if (!this.prefs) {
+      NiyamUI.toast("Your saved settings have not loaded yet. Try again in a moment.", "error");
+      return;
+    }
     const before = this.prefs;
     this.prefs = { ...this.prefs, ...changes };
     this.renderMarketWatch();
@@ -55,7 +75,11 @@ Object.assign(NiyamPortal, {
   },
 
   setMwSetting(key, value) {
-    if (!this.prefs) return;
+    if (!this.prefs) {
+      this.savePreferences({}); // explains why nothing changed
+      this.renderMwSettings();
+      return;
+    }
     this.savePreferences({ market_watch: { ...this.prefs.market_watch, [key]: value } }).then(() => this.renderMwSettings());
     this.renderMwSettings();
     this.refreshMarketWatch();
