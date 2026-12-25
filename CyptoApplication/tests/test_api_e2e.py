@@ -19,14 +19,44 @@ def client():
         os.environ["NIYAM_API_KEY"] = "test_niyam_key_12345678"
         os.environ["NIYAM_API_SECRET"] = "test_niyam_secret_12345678"
 
-        # Clear cached settings before importing app
+        # Clear cached settings and rebind SQLAlchemy engine to the temp test DB
         from app.config import get_settings
         get_settings.cache_clear()
 
-        from app.main import app
+        from sqlalchemy.ext.asyncio import (
+            AsyncSession,
+            async_sessionmaker,
+            create_async_engine,
+        )
+        import app.database as db_mod
+        import app.main as main_mod
+        import app.services.scheduler as sched_mod
 
-        with TestClient(app) as tc:
-            yield tc
+        test_engine = create_async_engine(
+            os.environ["DATABASE_URL"],
+            connect_args={"check_same_thread": False},
+        )
+        test_session_maker = async_sessionmaker(
+            bind=test_engine,
+            class_=AsyncSession,
+            expire_on_commit=False,
+            autoflush=False,
+        )
+        orig_engine = db_mod.engine
+        orig_maker = db_mod.AsyncSessionLocal
+        db_mod.engine = test_engine
+        db_mod.AsyncSessionLocal = test_session_maker
+        main_mod.AsyncSessionLocal = test_session_maker
+        sched_mod.AsyncSessionLocal = test_session_maker
+
+        try:
+            with TestClient(main_mod.app) as tc:
+                yield tc
+        finally:
+            db_mod.engine = orig_engine
+            db_mod.AsyncSessionLocal = orig_maker
+            main_mod.AsyncSessionLocal = orig_maker
+            sched_mod.AsyncSessionLocal = orig_maker
 
 
 def test_full_auth_pin_multi_account_analytics_and_cycle(client: TestClient):
