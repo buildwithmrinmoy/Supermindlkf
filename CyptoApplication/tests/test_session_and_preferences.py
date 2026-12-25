@@ -98,3 +98,60 @@ def test_contract_list_has_names_and_limits(user):
     rows = {c["symbol"]: c for c in user.get("/api/market/contracts").json()["contracts"]}
     assert rows["XRPINR"]["name"] == "Ripple"
     assert rows["BTCINR"]["max_leverage"] == 25 and rows["HYPEINR"]["max_leverage"] == 50
+
+
+def test_display_settings_merge_and_validate(user):
+    res = user.patch("/api/preferences", json={"market_watch": {"sort": "change", "show_usd": False}})
+    assert res.json()["market_watch"]["sort"] == "change"
+    alert = {"id": "abc123", "symbol": "BTCINR", "direction": "above", "price": 5000000}
+    saved = user.patch("/api/preferences", json={"alerts": [alert]}).json()
+    assert saved["alerts"][0]["price"] == 5000000
+    assert saved["market_watch"]["show_usd"] is False  # other sections are untouched
+    for bad in ({"market_watch": {"sort": "x"}}, {"chart": {"interval": "7m"}},
+                {"chart": {"indicators": {"rsi": {"on": True, "params": [0]}}}},
+                {"alerts": [{**alert, "id": "<b>"}]}):
+        assert user.patch("/api/preferences", json=bad).status_code == 422
+
+
+def test_atp_is_volume_weighted_over_the_last_hour():
+    from app.services.scheduler import MarketFeedService
+    now = 1_000_000
+
+    def bar(age, price, vol):
+        return {"time": now - age, "high": price, "low": price, "close": price, "volume": vol}
+
+    atp = MarketFeedService.compute_atp
+    assert atp([bar(4000, 999, 50), bar(120, 100, 1), bar(60, 200, 3)], now) == 175
+    assert atp([bar(60, 100, 0)], now) is None
+
+
+def test_watchlist_extras_fill_in_and_respect_rate_limit(user, monkeypatch):
+    from app.services.scheduler import bot_scheduler
+    calls = []
+
+    async def info():
+        return {s: {"lastPrice": "110", "priceChangePercent": "10", "quoteAssetVolume": "5",
+                    "upcomingFundingRate": "0.0001"} for s in ("BTCINR", "XRPINR")}
+
+    async def klines(symbol, interval="1m", limit=0, **_):
+        calls.append((symbol, interval))
+        start = int(time.time()) // 86400 * 86400 if interval == "1d" else int(time.time()) - 60
+        return [{"startTime": str(start * 1000), "open": "90", "high": "100", "low": "100",
+                 "close": "100", "volume": "2"}]
+
+    monkeypatch.setattr(bot_scheduler.niyam, "get_market_info", info)
+    monkeypatch.setattr(bot_scheduler.niyam, "get_klines", klines)
+    url = "/api/market/watchlist?symbols=BTCINR,XRPINR&extras=XRPINR"
+    monkeypatch.setattr(bot_scheduler.niyam, "has_spare_rate_budget", lambda reserve=20: False)
+    assert user.get(url).json()["tickers"]["XRPINR"]["atp1h"] is None
+    assert calls == []
+    monkeypatch.setattr(bot_scheduler.niyam, "has_spare_rate_budget", lambda reserve=20: True)
+    user.get(url)
+    for _ in range(20):
+        row = user.get(url).json()["tickers"]["XRPINR"]
+        if row["dayOpen"]:
+            break
+        time.sleep(0.02)
+    assert row["atp1h"] == 100 and row["dayOpen"] == 90
+    assert row["priceChange"] == pytest.approx(10)
+    assert "atp1h" not in user.get(url).json()["tickers"]["BTCINR"]

@@ -32,7 +32,8 @@ async def _position_view(t: Trade, usd_inr: Optional[float]) -> dict:
     Money fields are None when a USDT trade cannot be converted right now.
     """
     try:
-        ticker = await bot_scheduler.market.get_ticker_cached(t.symbol)
+        # The market snapshot covers every scrip, so this costs no extra exchange call.
+        ticker = (await bot_scheduler.market.get_watchlist_cached([t.symbol]))[t.symbol]
         mark = float(ticker["markPrice"])
     except Exception as exc:
         logger.warning("No live price for open trade %s (%s): %s", t.id, t.symbol, exc)

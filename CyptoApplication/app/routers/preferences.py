@@ -1,4 +1,4 @@
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, StringConstraints
@@ -14,7 +14,53 @@ router = APIRouter(prefix="/api/preferences", tags=["preferences"])
 Symbol = Annotated[str, StringConstraints(pattern=r"^[A-Z0-9]{4,24}$")]
 
 
+class MarketWatchPrefs(BaseModel):
+    sort: Literal["name", "change", "price", "volume"] = "name"
+    descending: bool = False
+    change_basis: Literal["24h", "day"] = "24h"
+    change_format: Literal["percent", "absolute", "both"] = "both"
+    show_direction: bool = True
+    show_positions: bool = False
+    show_alerts: bool = True
+    show_usd: bool = True
+    show_atp: bool = True
+
+
+class Indicator(BaseModel):
+    on: bool = False
+    params: list[Annotated[float, Field(ge=1, le=300)]] = Field(min_length=1, max_length=3)
+
+
+def _default_indicators() -> dict[str, Indicator]:
+    return {
+        "ema1": Indicator(on=True, params=[9]),
+        "ema2": Indicator(on=True, params=[21]),
+        "sma": Indicator(params=[50]),
+        "vwap": Indicator(params=[60]),
+        "bb": Indicator(params=[20, 2]),
+        "rsi": Indicator(params=[14]),
+        "macd": Indicator(params=[12, 26, 9]),
+    }
+
+
+class ChartPrefs(BaseModel):
+    interval: Literal["1m", "5m", "15m", "1h", "4h", "1d"] = "1m"
+    indicators: dict[
+        Literal["ema1", "ema2", "sma", "vwap", "bb", "rsi", "macd"], Indicator
+    ] = Field(default_factory=_default_indicators)
+
+
+class PriceAlert(BaseModel):
+    id: Annotated[str, StringConstraints(pattern=r"^[a-z0-9]{6,24}$")]
+    symbol: Symbol
+    direction: Literal["above", "below"]
+    price: float = Field(gt=0)
+
+
 class Preferences(BaseModel):
+    market_watch: MarketWatchPrefs = Field(default_factory=MarketWatchPrefs)
+    chart: ChartPrefs = Field(default_factory=ChartPrefs)
+    alerts: list[PriceAlert] = Field(default_factory=list, max_length=30)
     watchlist: list[Symbol] = Field(
         default_factory=lambda: list(WATCHLIST_INR_SYMBOLS), max_length=30
     )

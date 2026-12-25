@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Exo+2:ital,wght@0,700;1,700;1,800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/static/css/zerodha.css?v=5" />
+  <link rel="stylesheet" href="/static/css/zerodha.css?v=6" />
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
   <script src="https://unpkg.com/lightweight-charts@4.2.1/dist/lightweight-charts.standalone.production.js"></script>
 </head>
@@ -98,12 +98,14 @@
         <button type="button" class="btn btn-outline btn-sm mw-close" onclick="NiyamPortal.toggleMarketWatch(false)">Close</button>
       </div>
       <div id="mwList" class="mw-list" role="listbox" aria-label="Scrips"></div>
+      <section id="mwSettings" class="mw-settings" aria-label="Market watch settings" hidden></section>
       <div class="mw-footer">
-        <div style="display:flex; justify-content:space-between; margin-bottom:4px;">
-          <span>Niyam Feed</span>
-          <span class="text-green" style="font-weight:600;">Live prices</span>
+        <div>
+          <div>Niyam live prices</div>
+          <div id="mwFleetStatus" class="num">Bot: IDLE</div>
         </div>
-        <div id="mwFleetStatus" class="num" style="color:#9B9B9B;">Bot: IDLE</div>
+        <button id="mwSettingsBtn" type="button" class="btn btn-outline btn-sm" aria-expanded="false" aria-controls="mwSettings"
+                onclick="NiyamPortal.toggleMwSettings()">Settings</button>
       </div>
     </aside>
 
@@ -148,11 +150,12 @@
     </form>
   </aside>
 
-  <script src="/static/js/ui.js?v=5"></script>
-  <script src="/static/js/app.js?v=5"></script>
-  <script src="/static/js/marketwatch.js?v=5"></script>
-  <script src="/static/js/order_window.js?v=5"></script>
-  <script src="/static/js/session.js?v=5"></script>
+  <script src="/static/js/ui.js?v=6"></script>
+  <script src="/static/js/app.js?v=6"></script>
+  <script src="/static/js/alerts.js?v=6"></script>
+  <script src="/static/js/marketwatch.js?v=6"></script>
+  <script src="/static/js/order_window.js?v=6"></script>
+  <script src="/static/js/session.js?v=6"></script>
   {% block scripts %}{% endblock %}
 </body>
 </html>

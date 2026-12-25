@@ -1,4 +1,4 @@
-from typing import Optional
+from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
@@ -15,6 +15,7 @@ router = APIRouter(prefix="/api/market", tags=["market"])
 @router.get("/watchlist")
 async def get_watchlist(
     symbols: Optional[str] = Query(default=None),
+    extras: Optional[str] = Query(default=None, description="Symbols that need ATP and day open"),
     _: User = Depends(require_pin_unlocked),
 ):
     sym_list = (
@@ -28,6 +29,9 @@ async def get_watchlist(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail="Unable to fetch live market data from Niyam Exchange",
         )
+    wanted = [s for s in (extras or "").upper().split(",") if s in tickers][:30]
+    for symbol, values in (await bot_scheduler.market.get_watchlist_extras(wanted)).items():
+        tickers[symbol] = {**tickers[symbol], **values}
     return {
         "currency": "INR",
         "tickers": tickers,
@@ -63,14 +67,14 @@ async def get_ticker(symbol: str, _: User = Depends(require_pin_unlocked)):
 @router.get("/klines/{symbol}")
 async def get_klines(
     symbol: str,
-    interval: str = "1m",
-    limit: int = 80,
+    interval: Literal["1m", "5m", "15m", "1h", "4h", "1d"] = "1m",
+    limit: int = Query(default=80, ge=1, le=300),
     _: User = Depends(require_pin_unlocked),
 ):
     sym = symbol.upper()
     try:
         candles = await bot_scheduler.market.get_klines_cached(
-            sym, interval=interval, limit=min(limit, 200)
+            sym, interval=interval, limit=limit
         )
     except NiyamAPIError as exc:
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=exc.message) from exc

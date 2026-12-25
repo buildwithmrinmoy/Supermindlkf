@@ -340,8 +340,17 @@ document.addEventListener("DOMContentLoaded", async () => {
         NiyamPortal.loadContracts(),
       ]);
       NiyamPortal.refreshMarketWatch();
+      NiyamPortal.refreshOpenPositions();
       setInterval(() => {
-        if (!document.hidden) NiyamPortal.refreshMarketWatch();
+        if (!document.hidden) NiyamPortal.refreshOpenPositions();
+      }, 15000);
+      for (const name of ["niyam:ordersChanged", "niyam:accountChanged", "niyam:botTick"]) {
+        window.addEventListener(name, () => NiyamPortal.refreshOpenPositions());
+      }
+      setInterval(() => {
+        // Price alerts keep a hidden tab polling.
+        const alerts = NiyamPortal.prefs && NiyamPortal.prefs.alerts.length;
+        if (!document.hidden || alerts) NiyamPortal.refreshMarketWatch();
       }, 3000);
       NiyamPortal.connectWebSocket();
       window.dispatchEvent(new CustomEvent("niyam:ready"));

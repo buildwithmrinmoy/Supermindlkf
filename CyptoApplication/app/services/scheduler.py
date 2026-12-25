@@ -32,6 +32,9 @@ class MarketFeedService:
     TICKER_FRESH_SEC = 4.0
     TICKER_CACHE_TTL_SEC = 60
     KLINES_FRESH_SEC = 10.0
+    KLINES_SLOW_FRESH_SEC = 30.0  # anything above 1m
+    ATP_FRESH_SEC = 60.0
+    ATP_CACHE_TTL_SEC = 300
     KLINES_CACHE_TTL_SEC = 120
     KLINES_FETCH_LIMIT = 300
 
@@ -210,6 +213,67 @@ class MarketFeedService:
             "source": "niyam_live",
         }
 
+    # -------- Watchlist extras: 1h average traded price and day open --------
+
+    @staticmethod
+    def compute_atp(candles: List[Dict[str, Any]], now: float) -> Optional[float]:
+        """Volume-weighted average price of the last 60 one-minute candles."""
+        recent = [c for c in candles if c["time"] > now - 3600]
+        volume = sum(c["volume"] for c in recent)
+        if volume <= 0:
+            return None
+        traded = sum((c["high"] + c["low"] + c["close"]) / 3 * c["volume"] for c in recent)
+        return traded / volume
+
+    async def get_watchlist_extras(self, symbols: List[str]) -> Dict[str, Dict[str, Any]]:
+        """Cached extras for each symbol; at most two stale ones are refreshed per call.
+
+        These are optional calls, so they stop when the exchange rate limit runs low.
+        """
+        now = time.time()
+        today = int(now // 86400)
+        out: Dict[str, Dict[str, Any]] = {}
+        stale: List[tuple[float, str]] = []
+        for symbol in symbols:
+            atp = await redis_cache.get_json(f"mkt:atp:{symbol}")
+            day = await redis_cache.get_json(f"mkt:dayopen:{symbol}")
+            day_ok = bool(day) and day["day"] == today
+            out[symbol] = {
+                "atp1h": atp["value"] if atp else None,
+                "dayOpen": day["open"] if day_ok else None,
+            }
+            age = now - atp["at"] if atp else float("inf")
+            if age >= self.ATP_FRESH_SEC or not day_ok:
+                stale.append((float("inf") if not day_ok else age, symbol))
+        for _, symbol in sorted(stale, key=lambda s: -s[0])[:2]:
+            job = self._inflight_klines.get(f"extras:{symbol}")
+            if self.niyam.has_spare_rate_budget() and not (job and not job.done()):
+                self._inflight_klines[f"extras:{symbol}"] = asyncio.create_task(
+                    self._refresh_extras(symbol, today)
+                )
+        return out
+
+    async def _refresh_extras(self, symbol: str, today: int) -> None:
+        try:
+            candles = await self._fetch_and_cache_klines(symbol, "1m")
+            now = time.time()
+            await redis_cache.set_json(
+                f"mkt:atp:{symbol}",
+                {"value": self.compute_atp(candles, now), "at": now},
+                ttl_seconds=self.ATP_CACHE_TTL_SEC,
+            )
+            day = await redis_cache.get_json(f"mkt:dayopen:{symbol}")
+            if not day or day["day"] != today:
+                daily = (await self.get_klines_cached(symbol, "1d"))[-1]
+                if daily["time"] // 86400 == today:
+                    await redis_cache.set_json(
+                        f"mkt:dayopen:{symbol}",
+                        {"day": today, "open": daily["open"]},
+                        ttl_seconds=86400,
+                    )
+        except Exception as exc:
+            logger.debug("Watchlist extras failed for %s: %s", symbol, exc)
+
     async def get_usd_inr_rate(self) -> Optional[float]:
         """Live USD->INR ratio from Niyam's own BTCINR and BTCUSDT prices (no fixed rates)."""
         snapshot = await self.get_market_snapshot()
@@ -295,7 +359,8 @@ class MarketFeedService:
         cached = await redis_cache.get_json(cache_key)
         if isinstance(cached, dict) and isinstance(cached.get("candles"), list) and cached["candles"]:
             age = time.time() - float(cached.get("fetched_at") or 0)
-            if age >= self.KLINES_FRESH_SEC:
+            fresh = self.KLINES_FRESH_SEC if interval == "1m" else self.KLINES_SLOW_FRESH_SEC
+            if age >= fresh:
                 self._schedule_klines_refresh(sym, interval)
             return cached["candles"][-limit:]
 

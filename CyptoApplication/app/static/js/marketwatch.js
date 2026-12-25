@@ -4,6 +4,7 @@ Object.assign(NiyamPortal, {
   contracts: {},
   prefs: null,
   usdInr: null,
+  openPositions: {}, // symbol -> signed quantity of the active account
   mwCursor: -1,
   _watchlistBusy: false,
 
@@ -35,6 +36,7 @@ Object.assign(NiyamPortal, {
         method: "PATCH",
         body: JSON.stringify(changes),
       });
+      localStorage.setItem("niyam_prefs_saved", String(Date.now())); // other tabs reload
     } catch (err) {
       this.prefs = before;
       NiyamUI.toast(err.message, "error");
@@ -44,6 +46,127 @@ Object.assign(NiyamPortal, {
 
   watchlist() {
     return this.prefs ? this.prefs.watchlist : ["BTCINR", "ETHINR", "SOLINR", "BNBINR"];
+  },
+
+  mwSettings() {
+    return this.prefs
+      ? this.prefs.market_watch
+      : { sort: "name", descending: false, change_basis: "24h", change_format: "both", show_direction: true, show_usd: true };
+  },
+
+  setMwSetting(key, value) {
+    if (!this.prefs) return;
+    this.savePreferences({ market_watch: { ...this.prefs.market_watch, [key]: value } }).then(() => this.renderMwSettings());
+    this.renderMwSettings();
+    this.refreshMarketWatch();
+    if (key === "show_positions") this.refreshOpenPositions();
+  },
+
+  // Price difference in rupees and percent, or null while the reference price is unknown.
+  changeOf(symbol) {
+    const t = this.watchlistData[symbol];
+    if (!t) return null;
+    if (this.mwSettings().change_basis === "day") {
+      if (!t.dayOpen) return null;
+      const abs = t.markPrice - t.dayOpen;
+      return { abs, pct: (abs / t.dayOpen) * 100 };
+    }
+    const abs = t.priceChange ?? t.markPrice - t.markPrice / (1 + t.priceChangePercent / 100);
+    return { abs, pct: t.priceChangePercent };
+  },
+
+  changeText(symbol, change) {
+    const sign = change.abs > 0 ? "+" : change.abs < 0 ? "-" : "";
+    const abs = sign + this.fmtPrice(Math.abs(change.abs), symbol);
+    const pct = `${sign}${Math.abs(change.pct).toFixed(2)}%`;
+    return { percent: pct, absolute: abs, both: `${abs} (${pct})` }[this.mwSettings().change_format];
+  },
+
+  sortedWatchlist() {
+    const { sort, descending } = this.mwSettings();
+    const value = (s) => {
+      const t = this.watchlistData[s];
+      if (sort === "change") return (this.changeOf(s) || {}).pct;
+      return t && (sort === "price" ? t.markPrice : t.volume);
+    };
+    const list = [...this.watchlist()];
+    list.sort((a, b) => {
+      if (sort === "name") return descending ? b.localeCompare(a) : a.localeCompare(b);
+      const x = value(a);
+      const y = value(b);
+      // Scrips without a value yet always stay at the bottom.
+      if (x == null || y == null) return (x == null) - (y == null) || a.localeCompare(b);
+      return (descending ? y - x : x - y) || a.localeCompare(b);
+    });
+    return list;
+  },
+
+  async refreshOpenPositions() {
+    if (!this.prefs || !this.mwSettings().show_positions || !this.activeAccountId) return;
+    try {
+      const res = await this.apiFetch(`/api/positions/open?account_id=${this.activeAccountId}`);
+      this.openPositions = {};
+      for (const p of res.positions) {
+        const qty = p.side === "LONG" ? p.quantity : -p.quantity;
+        this.openPositions[p.symbol] = (this.openPositions[p.symbol] || 0) + qty;
+      }
+      this.renderMarketWatch();
+    } catch (_) {}
+  },
+
+  toggleMwSettings() {
+    const panel = document.getElementById("mwSettings");
+    panel.hidden = !panel.hidden;
+    document.getElementById("mwSettingsBtn").setAttribute("aria-expanded", String(!panel.hidden));
+    this.renderMwSettings();
+  },
+
+  renderMwSettings() {
+    const panel = document.getElementById("mwSettings");
+    if (!panel || panel.hidden) return;
+    const s = this.mwSettings();
+    const focusId = panel.contains(document.activeElement) ? document.activeElement.id : null;
+    const radios = (key, title, options) => `
+      <fieldset class="mws-group"><legend>${title}</legend>
+        ${options
+          .map(
+            ([value, label]) => `<label><input type="radio" id="mws-${key}-${value}" name="mws-${key}" data-key="${key}"
+              value="${value}" ${s[key] === value ? "checked" : ""} /> ${label}</label>`
+          )
+          .join("")}
+      </fieldset>`;
+    const checks = [
+      ["show_direction", "Price direction"],
+      ["show_usd", "Price in $"],
+      ["show_atp", "Average price, last 1 hour (ATP)"],
+      ["show_positions", "Open positions"],
+      ["show_alerts", "Alerts"],
+    ];
+    const sorts = [["name", "A-Z"], ["change", "%"], ["price", "LTP"], ["volume", "Volume"]];
+    panel.innerHTML = `
+      <div class="mws-head"><strong>Settings</strong>
+        <button type="button" class="btn btn-outline btn-sm" id="mws-close" data-close>Close</button></div>
+      <fieldset class="mws-group"><legend>Sort by</legend>
+        <div class="seg-toggle mws-seg">
+          ${sorts
+            .map(
+              ([v, label]) => `<button type="button" id="mws-sort-${v}" class="seg-btn ${s.sort === v ? "active" : ""}"
+                data-sort="${v}" aria-pressed="${s.sort === v}">${label}${s.sort === v ? (s.descending ? " ↓" : " ↑") : ""}</button>`
+            )
+            .join("")}
+        </div>
+      </fieldset>
+      ${radios("change_basis", "Price change from", [["24h", "24 hours ago"], ["day", "Day open (5:30 AM IST)"]])}
+      ${radios("change_format", "Show change as", [["percent", "Percentage"], ["absolute", "Price"], ["both", "Both"]])}
+      <fieldset class="mws-group"><legend>Show</legend>
+        ${checks
+          .map(
+            ([key, label]) => `<label><input type="checkbox" id="mws-${key}" data-key="${key}" ${s[key] ? "checked" : ""} /> ${label}</label>`
+          )
+          .join("")}
+      </fieldset>`;
+    const again = focusId && document.getElementById(focusId);
+    if (again) again.focus({ preventScroll: true });
   },
 
   toggleWatch(symbol) {
@@ -82,7 +205,7 @@ Object.assign(NiyamPortal, {
 
   visibleSymbols() {
     const q = this.searchText();
-    return q ? this.searchContracts(q) : this.watchlist();
+    return q ? this.searchContracts(q) : this.sortedWatchlist();
   },
 
   async refreshMarketWatch() {
@@ -91,7 +214,14 @@ Object.assign(NiyamPortal, {
     try {
       const symbols = new Set(["BTCINR", "ETHINR", ...this.watchlist(), ...this.visibleSymbols()]);
       if (this.chartSymbol) symbols.add(this.chartSymbol);
-      const res = await this.apiFetch(`/api/market/watchlist?symbols=${[...symbols].join(",")}`);
+      if (this.prefs) this.prefs.alerts.forEach((a) => symbols.add(a.symbol));
+      const set = this.mwSettings();
+      // ATP and day open cost extra exchange calls, so ask only for rows that show them.
+      const extras =
+        set.show_atp || set.change_basis === "day" ? this.visibleSymbols().slice(0, this.searchText() ? 8 : 30) : [];
+      const res = await this.apiFetch(
+        `/api/market/watchlist?symbols=${[...symbols].join(",")}&extras=${extras.join(",")}`
+      );
       this.usdInr = res.usd_inr;
       Object.assign(this.watchlistData, res.tickers);
       for (const [id, sym] of [["hdrBtcPrice", "BTCINR"], ["hdrEthPrice", "ETHINR"]]) {
@@ -147,11 +277,32 @@ Object.assign(NiyamPortal, {
   renderPrice(sym) {
     const t = this.watchlistData[sym];
     if (!t) return `<div class="num mw-ltp">--</div>`;
-    const up = t.priceChangePercent >= 0;
-    const usd = this.fmtUsd(t.markPrice);
+    const set = this.mwSettings();
+    const change = this.changeOf(sym);
+    const cls = change ? (change.abs >= 0 ? "text-green" : "text-red") : "";
+    const arrow = set.show_direction && change && change.abs ? (change.abs > 0 ? " ▲" : " ▼") : "";
     return `
-      <div class="num mw-ltp ${up ? "text-green" : "text-red"}">₹${this.fmtPrice(t.markPrice, sym)}</div>
-      <div class="num mw-sub">${up ? "+" : ""}${t.priceChangePercent.toFixed(2)}%${usd ? ` · ${usd}` : ""}</div>`;
+      <div class="num mw-ltp ${cls}">₹${this.fmtPrice(t.markPrice, sym)}<span class="mw-arrow">${arrow}</span></div>
+      ${set.show_usd ? `<div class="num mw-sub">${this.fmtUsd(t.markPrice) || "$ --"}</div>` : ""}
+      <div class="num mw-sub ${cls}">${change ? this.changeText(sym, change) : "--"}</div>`;
+  },
+
+  // Second line block under the scrip name: ATP, open position and alerts.
+  renderNotes(sym) {
+    const set = this.mwSettings();
+    const t = this.watchlistData[sym] || {};
+    const notes = [];
+    if (set.show_atp) {
+      const title = "Average traded price of the last 1 hour, weighted by volume";
+      notes.push(`<div class="num mw-sub" title="${title}">1h ATP ${t.atp1h ? "₹" + this.fmtPrice(t.atp1h, sym) : "--"}</div>`);
+    }
+    const qty = this.openPositions[sym];
+    if (set.show_positions && qty) {
+      notes.push(`<div class="num mw-sub ${qty > 0 ? "text-blue" : "text-red"}">${qty > 0 ? "Long" : "Short"} ${Math.abs(qty)}</div>`);
+    }
+    const alerts = PriceAlerts.forSymbol(sym).length;
+    if (set.show_alerts && alerts) notes.push(`<div class="mw-sub">${alerts} alert${alerts > 1 ? "s" : ""} set</div>`);
+    return notes.join("");
   },
 
   renderRow(sym, index, isSearch) {
@@ -165,12 +316,14 @@ Object.assign(NiyamPortal, {
         <div class="mw-name-col">
           <div class="mw-sym-name ${active ? "text-blue" : ""}">${sym}</div>
           <div class="mw-sym-exch">${this.escapeHtml(c ? c.name : "Niyam INR")}</div>
+          ${this.renderNotes(sym)}
         </div>
         <div class="mw-price-col">${this.renderPrice(sym)}</div>
         <div class="mw-actions">
           <button type="button" class="mw-act-btn mw-act-buy" data-act="buy" aria-label="Buy ${sym}">B</button>
           <button type="button" class="mw-act-btn mw-act-sell" data-act="sell" aria-label="Sell ${sym}">S</button>
           <button type="button" class="mw-act-btn mw-act-chart" data-act="chart" aria-label="Chart ${sym}">Chart</button>
+          <button type="button" class="mw-act-btn mw-act-chart" data-act="alert" aria-label="Set price alert for ${sym}">Alert</button>
           <button type="button" class="mw-act-btn mw-act-chart" data-act="watch" aria-label="${watchLabel}" title="${watchLabel}">${watched ? "✕" : "+"}</button>
         </div>
         ${isSearch ? `<span class="mw-flag">${watched ? "✓ Added" : ""}</span>` : ""}
@@ -183,7 +336,8 @@ Object.assign(NiyamPortal, {
     bar.innerHTML = this.watchlist()
       .map((sym) => {
         const t = this.watchlistData[sym];
-        const cls = t && t.priceChangePercent < 0 ? "text-red" : "text-green";
+        const change = this.changeOf(sym);
+        const cls = change && change.abs < 0 ? "text-red" : "text-green";
         return `<button type="button" class="mobile-tick-chip ${sym === this.currentSymbol() ? "active" : ""}" data-sym="${sym}">
           <span style="font-weight:600;">${sym.replace(/INR$/, "")}</span>
           <span class="num ${cls}" style="font-weight:600;">${t ? "₹" + this.fmtPrice(t.markPrice, sym) : "--"}</span>
@@ -218,6 +372,8 @@ Object.assign(NiyamPortal, {
   rowAction(act, symbol) {
     if (act === "buy" || act === "sell") {
       OrderWindow.open({ symbol, side: act === "buy" ? "LONG" : "SHORT" });
+    } else if (act === "alert") {
+      PriceAlerts.open(symbol);
     } else if (act === "watch") {
       this.toggleWatch(symbol);
     } else {
@@ -236,6 +392,37 @@ Object.assign(NiyamPortal, {
       const btn = e.target.closest("[data-act]");
       this.rowAction(btn ? btn.dataset.act : "chart", row.dataset.sym);
     });
+    const panel = document.getElementById("mwSettings");
+    panel.addEventListener("change", (e) => {
+      const { key } = e.target.dataset;
+      if (key) this.setMwSetting(key, e.target.type === "checkbox" ? e.target.checked : e.target.value);
+    });
+    panel.addEventListener("click", (e) => {
+      const btn = e.target.closest("button");
+      if (!btn) return;
+      if (btn.dataset.sort && this.prefs) {
+        const s = this.mwSettings();
+        // Names start A to Z, numbers start with the largest. A second press flips the order.
+        const descending = s.sort === btn.dataset.sort ? !s.descending : btn.dataset.sort !== "name";
+        this.prefs.market_watch = { ...s, descending };
+        this.setMwSetting("sort", btn.dataset.sort);
+      } else if (btn.dataset.close !== undefined) {
+        this.toggleMwSettings();
+      }
+    });
+    panel.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        this.toggleMwSettings();
+        document.getElementById("mwSettingsBtn").focus();
+      }
+    });
+    window.addEventListener("storage", async (e) => {
+      if (e.key !== "niyam_prefs_saved" || !this.prefs) return;
+      await this.loadPreferences().catch(() => {});
+      this.renderMarketWatch();
+      this.renderMwSettings();
+    });
+
     const mobile = document.getElementById("mobileTickerList");
     if (mobile) {
       mobile.addEventListener("click", (e) => {

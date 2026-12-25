@@ -1,57 +1,8 @@
-// Dashboard Charts (Zerodha Kite Colorway): Candlesticks (#4CAF50 / #DF514C), EMA 9 (#4184F3), EMA 21 (#FF5722)
+// Dashboard summary charts: margin allocation and 7-day profit.
 
 window.DashboardCharts = {
-  lwChart: null,
-  candleSeries: null,
-  ema9Series: null,
-  ema21Series: null,
   allocChart: null,
   pnlPreviewChart: null,
-
-  initPriceChart(containerId) {
-    const el = document.getElementById(containerId);
-    if (!el || typeof LightweightCharts === "undefined") return;
-    el.innerHTML = "";
-    this.lwChart = LightweightCharts.createChart(el, {
-      height: 310,
-      layout: { background: { color: "#FFFFFF" }, textColor: "#9B9B9B", fontFamily: "Inter, sans-serif" },
-      grid: { vertLines: { color: "#F5F5F5" }, horzLines: { color: "#F5F5F5" } },
-      rightPriceScale: { borderColor: "#EEEEEE" },
-      timeScale: { borderColor: "#EEEEEE", timeVisible: true },
-    });
-    this.candleSeries = this.lwChart.addCandlestickSeries({
-      upColor: "#4CAF50",
-      downColor: "#DF514C",
-      borderUpColor: "#4CAF50",
-      borderDownColor: "#DF514C",
-      wickUpColor: "#4CAF50",
-      wickDownColor: "#DF514C",
-    });
-    this.ema9Series = this.lwChart.addLineSeries({
-      color: "#4184F3",
-      lineWidth: 1.5,
-      title: "EMA 9",
-    });
-    this.ema21Series = this.lwChart.addLineSeries({
-      color: "#FF5722",
-      lineWidth: 1.5,
-      lineStyle: 2,
-      title: "EMA 21",
-    });
-  },
-
-  updatePriceChart(klinesPayload, showEma = true) {
-    if (!this.candleSeries || !klinesPayload) return;
-    this.candleSeries.setData(klinesPayload.candles || []);
-    if (showEma) {
-      this.ema9Series.setData(klinesPayload.ema_9 || []);
-      this.ema21Series.setData(klinesPayload.ema_21 || []);
-    } else {
-      this.ema9Series.setData([]);
-      this.ema21Series.setData([]);
-    }
-    this.lwChart.timeScale().fitContent();
-  },
 
   renderAllocationDonut(canvasId, slices) {
     const ctx = document.getElementById(canvasId);
