@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.database import get_db
 from app.dependencies import require_pin_unlocked
 from app.models import Order, Trade, TradingAccount, User
+from app.services.currency import quote_currency
 
 router = APIRouter(prefix="/api/history", tags=["history"])
 
@@ -51,6 +52,7 @@ async def get_trade_history(
                 "account_id": t.account_id,
                 "account_label": acct_map.get(t.account_id, ""),
                 "symbol": t.symbol,
+                "currency": quote_currency(t.symbol),
                 "side": t.side,
                 "quantity": float(t.quantity),
                 "entry_price": float(t.entry_price),

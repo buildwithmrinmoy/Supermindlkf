@@ -7,6 +7,7 @@ from app.database import get_db
 from app.dependencies import require_pin_unlocked
 from app.models import User
 from app.services.analytics import compute_analytics_overview, export_trades_csv
+from app.services.scheduler import bot_scheduler
 
 router = APIRouter(prefix="/api/analytics", tags=["analytics"])
 
@@ -34,6 +35,7 @@ async def analytics_overview(
         period=period,
         mode=mode,
         symbol=symbol,
+        usd_inr=await bot_scheduler.market.get_usd_inr_rate(),
     )
 
 

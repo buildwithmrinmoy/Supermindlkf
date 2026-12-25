@@ -69,6 +69,20 @@ def classify_niyam_error(
     return "NETWORK_ERROR"
 
 
+class OrderOutcomeUnknown(Exception):
+    """The order was sent but no reliable answer came back. It must never be retried blindly."""
+
+
+def position_symbol(position: Dict[str, Any]) -> str:
+    """Niyam positions name the contract `contractPair`."""
+    return str(position.get("contractPair") or position.get("symbol") or "").upper()
+
+
+def order_id_of(row: Dict[str, Any]) -> str:
+    """Niyam orders and fills are identified by `clientOrderId`."""
+    return str(row.get("clientOrderId") or row.get("orderId") or "")
+
+
 class NiyamClient:
     """Async client for Niyam Exchange REST API (https://api.niyam.exchange)."""
 
@@ -82,6 +96,8 @@ class NiyamClient:
         self.base_url = (base_url or configured_url).rstrip("/")
         self.timeout = timeout or settings.NIYAM_HTTP_TIMEOUT_SECONDS
         self._client: Optional[httpx.AsyncClient] = None
+        self._rate_remaining: Optional[int] = None
+        self._rate_seen_at = 0.0
 
     async def _get_client(self) -> httpx.AsyncClient:
         if self._client is None or self._client.is_closed:
@@ -91,6 +107,18 @@ class NiyamClient:
                 limits=httpx.Limits(max_connections=100, max_keepalive_connections=30),
             )
         return self._client
+
+    def has_spare_rate_budget(self, reserve: int = 20) -> bool:
+        """True when optional calls can run without starving trading and live prices."""
+        if self._rate_remaining is None or time.time() - self._rate_seen_at > 60:
+            return True
+        return self._rate_remaining > reserve
+
+    def _note_rate_limit(self, headers: Any) -> None:
+        raw = headers.get("x-rate-limit-remaining-1m")
+        if raw is not None and str(raw).isdigit():
+            self._rate_remaining = int(raw)
+            self._rate_seen_at = time.time()
 
     async def close(self) -> None:
         if self._client and not self._client.is_closed:
@@ -132,13 +160,16 @@ class NiyamClient:
             headers["Content-Type"] = "application/json"
             resp = await client.post(url, headers=headers, content=compact_body)
 
+        self._note_rate_limit(resp.headers)
+
         try:
             data = resp.json()
         except Exception:
             data = {"raw_text": resp.text}
 
         if resp.status_code >= 400:
-            msg = data.get("details") or data.get("message") or data.get("error") or resp.text
+            err = data if isinstance(data, dict) else {}
+            msg = err.get("details") or err.get("message") or err.get("error") or resp.text
             raise NiyamAPIError(resp.status_code, str(msg), payload=data)
 
         return data
@@ -167,6 +198,13 @@ class NiyamClient:
             body["endTime"] = end_time
         return await self._request("POST", "/v1/market/klines", body=body)
 
+    async def get_exchange_info(self) -> Dict[str, Any]:
+        return await self._request("GET", "/v1/exchange/exchangeInfo")
+
+    async def get_market_info(self) -> Dict[str, Any]:
+        """Last price, 24h change, volume and funding rate for every contract in one call."""
+        return await self._request("GET", "/v1/market/marketInfo")
+
     # -------- Signed Account & Trading Endpoints --------
 
     async def get_open_positions(
@@ -186,7 +224,7 @@ class NiyamClient:
             return data.get("data") or data.get("positions") or []
         return []
 
-    async def update_leverage_preference(
+    async def update_leverage(
         self,
         api_key: str,
         api_secret: str,
@@ -194,13 +232,13 @@ class NiyamClient:
         leverage: int,
     ) -> Dict[str, Any]:
         body = {
-            "symbol": symbol,
-            "leverage": leverage,
-            "timestamp": self.epoch_ms(),
+            "leverage": int(leverage),
+            "contractName": symbol,
+            "timestamp": str(self.epoch_ms()),
         }
         return await self._request(
             "POST",
-            "/v1/exchange/update/preference",
+            "/v1/exchange/update/leverage",
             body=body,
             api_key=api_key,
             api_secret=api_secret,
@@ -216,24 +254,37 @@ class NiyamClient:
         order_type: str = "MARKET",
         reduce_only: bool = False,
         price: Optional[float] = None,
+        margin_asset: str = "INR",
     ) -> Dict[str, Any]:
+        """Place an order. Raises OrderOutcomeUnknown when it may or may not have gone through."""
         body: Dict[str, Any] = {
-            "symbol": symbol,
-            "side": side.upper(),
-            "type": order_type.upper(),
+            "timestamp": str(self.epoch_ms()),
+            "placeType": "ORDER_FORM",
             "quantity": quantity,
+            "side": side.upper(),
+            "symbol": symbol,
+            "type": order_type.upper(),
             "reduceOnly": reduce_only,
-            "timestamp": self.epoch_ms(),
+            "marginAsset": margin_asset,
         }
         if price is not None and order_type.upper() == "LIMIT":
             body["price"] = price
-        return await self._request(
-            "POST",
-            "/v1/order/place-order",
-            body=body,
-            api_key=api_key,
-            api_secret=api_secret,
-        )
+        try:
+            return await self._request(
+                "POST",
+                "/v1/order/place-order",
+                body=body,
+                api_key=api_key,
+                api_secret=api_secret,
+            )
+        except (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout):
+            raise  # never reached the exchange
+        except httpx.TransportError as exc:
+            raise OrderOutcomeUnknown(str(exc) or type(exc).__name__) from exc
+        except NiyamAPIError as exc:
+            if exc.status_code >= 500:
+                raise OrderOutcomeUnknown(exc.message) from exc
+            raise
 
     async def get_trade_history(
         self,

@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from app.dependencies import require_pin_unlocked
 from app.engine.strategy import compute_ema_series
 from app.models import User
+from app.services.currency import quote_currency
 from app.services.niyam_client import NiyamAPIError
 from app.services.scheduler import WATCHLIST_INR_SYMBOLS, bot_scheduler
 
@@ -68,7 +69,7 @@ async def get_klines(
     ema21 = compute_ema_series(closes, 21)
     return {
         "symbol": sym,
-        "currency": "INR" if sym.endswith("INR") else "USDT",
+        "currency": quote_currency(sym),
         "interval": interval,
         "candles": candles,
         "ema_9": [

@@ -42,14 +42,14 @@ class AccountUpdateRequest(BaseModel):
 class BotConfigUpdateRequest(BaseModel):
     preset_name: Optional[str] = None
     symbol: str = Field(default="BTCINR", min_length=4, max_length=24)
-    leverage: int = Field(default=5, ge=1, le=50)
+    leverage: int = Field(default=5, ge=1)  # upper limit comes from the contract
     order_quantity: float = Field(default=0.01, gt=0.0)
     cooldown_seconds: int = Field(default=30, ge=0, le=3600)
     max_consecutive_losses: int = Field(default=3, ge=1, le=20)
     exit_mode: Literal["TAKE_PROFIT_ONLY", "SYMMETRIC_BRACKET"] = "TAKE_PROFIT_ONLY"
     dry_run: bool = True
+    confirm_live: bool = False
     bot_enabled: Optional[bool] = None
-    taker_fee_rate: float = Field(default=0.0005, ge=0.0, le=0.01)
     cycle_interval_seconds: int = Field(default=5, ge=2, le=300)
 
 
@@ -58,7 +58,9 @@ class ManualOrderRequest(BaseModel):
     symbol: str = Field(..., min_length=4, max_length=24)
     side: Literal["LONG", "SHORT"]
     quantity: float = Field(..., gt=0.0)
-    leverage: Optional[int] = Field(default=None, ge=1, le=50)
+    leverage: Optional[int] = Field(default=None, ge=1)
+    # What the user saw when confirming; the order is refused if the mode changed since.
+    expect_dry_run: Optional[bool] = None
 
 
 class ClosePositionRequest(BaseModel):

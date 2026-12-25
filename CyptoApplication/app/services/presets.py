@@ -1,4 +1,4 @@
-"""6 curated Groww-style strategy preset templates."""
+"""Strategy preset templates. Presets never decide Live vs Dry-Run; only the user does."""
 
 from typing import Any, Dict, List
 
@@ -13,7 +13,6 @@ STRATEGY_PRESETS: List[Dict[str, Any]] = [
         "cooldown_seconds": 60,
         "max_consecutive_losses": 2,
         "exit_mode": "TAKE_PROFIT_ONLY",
-        "dry_run": False,
         "cycle_interval_seconds": 5,
     },
     {
@@ -26,7 +25,6 @@ STRATEGY_PRESETS: List[Dict[str, Any]] = [
         "cooldown_seconds": 30,
         "max_consecutive_losses": 3,
         "exit_mode": "TAKE_PROFIT_ONLY",
-        "dry_run": True,
         "cycle_interval_seconds": 5,
     },
     {
@@ -39,7 +37,6 @@ STRATEGY_PRESETS: List[Dict[str, Any]] = [
         "cooldown_seconds": 15,
         "max_consecutive_losses": 4,
         "exit_mode": "TAKE_PROFIT_ONLY",
-        "dry_run": False,
         "cycle_interval_seconds": 3,
     },
     {
@@ -52,7 +49,6 @@ STRATEGY_PRESETS: List[Dict[str, Any]] = [
         "cooldown_seconds": 30,
         "max_consecutive_losses": 3,
         "exit_mode": "SYMMETRIC_BRACKET",
-        "dry_run": False,
         "cycle_interval_seconds": 5,
     },
     {
@@ -65,7 +61,6 @@ STRATEGY_PRESETS: List[Dict[str, Any]] = [
         "cooldown_seconds": 45,
         "max_consecutive_losses": 3,
         "exit_mode": "TAKE_PROFIT_ONLY",
-        "dry_run": False,
         "cycle_interval_seconds": 5,
     },
     {
@@ -78,7 +73,6 @@ STRATEGY_PRESETS: List[Dict[str, Any]] = [
         "cooldown_seconds": 30,
         "max_consecutive_losses": 3,
         "exit_mode": "SYMMETRIC_BRACKET",
-        "dry_run": True,
         "cycle_interval_seconds": 5,
     },
 ]

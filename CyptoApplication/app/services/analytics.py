@@ -11,6 +11,7 @@ from sqlalchemy import and_, desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import StrategySignal, Trade, TradingAccount
+from app.services.currency import quote_currency, quote_to_inr
 
 
 def _period_start_ms(period: str) -> Optional[int]:
@@ -27,6 +28,11 @@ def _period_start_ms(period: str) -> Optional[int]:
     return int((now - delta).timestamp() * 1000)
 
 
+def _split_convertible(trades, usd_inr: Optional[float]) -> tuple[list, int]:
+    kept = [t for t in trades if quote_to_inr(t.symbol, usd_inr) is not None]
+    return kept, len(trades) - len(kept)
+
+
 async def compute_analytics_overview(
     db: AsyncSession,
     user_id: int,
@@ -34,7 +40,9 @@ async def compute_analytics_overview(
     period: str = "7D",
     mode: str = "both",  # "live" | "dry_run" | "both"
     symbol: str = "ALL",
+    usd_inr: Optional[float] = None,
 ) -> Dict[str, Any]:
+    """All money figures are INR. USDT trades use the live rate, or are left out without one."""
     # Fetch all accounts owned by the user (12-20 accounts)
     acct_res = await db.execute(
         select(TradingAccount)
@@ -70,7 +78,7 @@ async def compute_analytics_overview(
     trades_res = await db.execute(
         select(Trade).where(and_(*trade_filters)).order_by(Trade.closed_at_ms.asc())
     )
-    closed_trades = trades_res.scalars().all()
+    closed_trades, unconverted = _split_convertible(trades_res.scalars().all(), usd_inr)
 
     # Query all-account trades for the Multi-Account Comparison Bar Graph
     all_acct_filters = [
@@ -87,7 +95,7 @@ async def compute_analytics_overview(
         all_acct_filters.append(Trade.symbol == symbol.upper())
 
     all_trades_res = await db.execute(select(Trade).where(and_(*all_acct_filters)))
-    all_acct_trades = all_trades_res.scalars().all()
+    all_acct_trades, _ = _split_convertible(all_trades_res.scalars().all(), usd_inr)
 
     # KPIs & Series Aggregation
     net_pnl = 0.0
@@ -130,9 +138,10 @@ async def compute_analytics_overview(
     max_drawdown = 0.0
 
     for t in closed_trades:
-        t_gross = float(t.pnl_realized or 0.0)
-        t_fees = float(t.fee_entry or 0.0) + float(t.fee_exit or 0.0)
-        t_net = float(t.pnl_net or (t_gross - t_fees))
+        rate = quote_to_inr(t.symbol, usd_inr) or 0.0
+        t_gross = float(t.pnl_realized or 0.0) * rate
+        t_fees = (float(t.fee_entry or 0.0) + float(t.fee_exit or 0.0)) * rate
+        t_net = float(t.pnl_net) * rate if t.pnl_net is not None else t_gross - t_fees
         t_roe = float(t.roe_pct or 0.0)
 
         gross_pnl += t_gross
@@ -238,9 +247,10 @@ async def compute_analytics_overview(
         if t.account_id not in acct_agg:
             continue
         row = acct_agg[t.account_id]
-        t_gross = float(t.pnl_realized or 0.0)
-        t_fees = float(t.fee_entry or 0.0) + float(t.fee_exit or 0.0)
-        t_net = float(t.pnl_net or (t_gross - t_fees))
+        rate = quote_to_inr(t.symbol, usd_inr) or 0.0
+        t_gross = float(t.pnl_realized or 0.0) * rate
+        t_fees = (float(t.fee_entry or 0.0) + float(t.fee_exit or 0.0)) * rate
+        t_net = float(t.pnl_net) * rate if t.pnl_net is not None else t_gross - t_fees
         row["gross_pnl"] += t_gross
         row["fees"] += t_fees
         row["net_pnl"] += t_net
@@ -322,6 +332,7 @@ async def compute_analytics_overview(
         "scope": "ALL_ACCOUNTS" if account_id is None else "ACTIVE_ACCOUNT",
         "period": period.upper(),
         "mode": mode,
+        "unconverted_usdt_trades": unconverted,
         "kpis": {
             "net_pnl": round(net_pnl, 2),
             "gross_pnl": round(gross_pnl, 2),
@@ -415,6 +426,7 @@ async def export_trades_csv(
             "exit_reason",
             "opened_at_utc",
             "closed_at_utc",
+            "currency",
         ]
     )
     for t in trades:
@@ -443,6 +455,7 @@ async def export_trades_csv(
                 t.exit_reason or "",
                 opened,
                 closed,
+                quote_currency(t.symbol),
             ]
         )
     return buf.getvalue()

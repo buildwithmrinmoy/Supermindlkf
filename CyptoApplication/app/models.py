@@ -101,7 +101,7 @@ class BotConfig(Base):
     dry_run: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     bot_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     taker_fee_rate: Mapped[Decimal] = mapped_column(
-        Numeric(10, 6), nullable=False, default=Decimal("0.0005")
+        Numeric(10, 6), nullable=False, default=Decimal("0.001")
     )
     cycle_interval_seconds: Mapped[int] = mapped_column(Integer, nullable=False, default=5)
     updated_at: Mapped[datetime] = mapped_column(

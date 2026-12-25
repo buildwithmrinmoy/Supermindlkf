@@ -9,6 +9,7 @@ from sqlalchemy.orm import selectinload
 from app.engine.executor import compute_stage3_metrics
 from app.models import StrategySignal, Trade, TradingAccount
 from app.services.analytics import compute_analytics_overview
+from app.services.currency import quote_to_inr
 from app.services.scheduler import bot_scheduler
 
 
@@ -72,7 +73,12 @@ async def answer_status_query(
             return f"Zero open positions across all {len(accts)} accounts."
         lines = []
         acct_lookup = {a.id: a.label for a in accts}
+        usd_inr = await bot_scheduler.market.get_usd_inr_rate()
         for t in open_trades[:8]:
+            rate = quote_to_inr(t.symbol, usd_inr)
+            if rate is None:
+                lines.append(f"{t.symbol} {t.side}: live USD/INR rate unavailable.")
+                continue
             ticker = await bot_scheduler.market.get_ticker_cached(t.symbol)
             mark = float(ticker.get("markPrice") or t.entry_price)
             m = compute_stage3_metrics(
@@ -85,15 +91,16 @@ async def answer_status_query(
             )
             lines.append(
                 f"{acct_lookup.get(t.account_id)} · {t.symbol} {t.side}: "
-                f"Unrealized ₹{m.pnl_unrealized:+,.2f} (ROE {m.roe_pct:+.2f}%), "
-                f"Fee Hurdle ₹{m.f_threshold:,.2f}, Net Est ₹{m.pnl_net_est:+,.2f}"
+                f"Unrealized ₹{m.pnl_unrealized * rate:+,.2f} (ROE {m.roe_pct:+.2f}%), "
+                f"Fee Hurdle ₹{m.f_threshold * rate:,.2f}, Net Est ₹{m.pnl_net_est * rate:+,.2f}"
             )
         return "\n".join(lines)
 
     # Query 3: Performance / PnL / Analytics / Best Account
     if any(k in q for k in ("pnl", "profit", "loss", "analytics", "win", "best", "summary")):
         overview = await compute_analytics_overview(
-            db=db, user_id=user_id, account_id=None, period="7D"
+            db=db, user_id=user_id, account_id=None, period="7D",
+            usd_inr=await bot_scheduler.market.get_usd_inr_rate(),
         )
         kpis = overview["kpis"]
         top_acct = (
@@ -121,7 +128,7 @@ async def answer_status_query(
     rt = active_acct.runtime_state
     return (
         f"Fleet: {running_count}/{len(accts)} bots active. "
-        f"Selected: {active_acct.label} | Symbol {cfg.symbol if cfg else 'BTCUSDT'} | "
+        f"Selected: {active_acct.label} | Symbol {cfg.symbol if cfg else 'BTCINR'} | "
         f"{'Dry-Run' if (cfg and cfg.dry_run) else 'Live'} | "
         f"Leverage {cfg.leverage if cfg else 5}x | "
         f"L_consecutive {rt.l_consecutive if rt else 0}/{cfg.max_consecutive_losses if cfg else 3}. "

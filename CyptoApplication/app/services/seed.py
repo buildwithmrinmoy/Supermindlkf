@@ -47,7 +47,7 @@ async def bootstrap_initial_data(db: AsyncSession) -> None:
                 BotConfig(
                     account_id=acct.id,
                     preset_name="BALANCED_MOMENTUM",
-                    symbol=settings.NIYAM_DEFAULT_SYMBOL or "BTCUSDT",
+                    symbol=settings.NIYAM_DEFAULT_SYMBOL or "BTCINR",
                     leverage=5,
                     order_quantity=Decimal("0.01"),
                     cooldown_seconds=30,

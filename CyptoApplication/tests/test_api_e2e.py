@@ -1,62 +1,6 @@
 """End-to-end API, Auth/PIN, Multi-Account, Engine Cycle & Analytics Bar Graph tests."""
 
-import os
-import tempfile
-
-import pytest
 from fastapi.testclient import TestClient
-
-
-@pytest.fixture()
-def client():
-    with tempfile.TemporaryDirectory() as tmpdir:
-        db_path = os.path.join(tmpdir, "test_portal.db")
-        os.environ["DATABASE_URL"] = f"sqlite+aiosqlite:///{db_path}"
-        os.environ["REDIS_ALLOW_MEMORY_FALLBACK"] = "true"
-        os.environ["BOT_SCHEDULER_ENABLED"] = "false"
-        os.environ["SESSION_COOKIE_SECURE"] = "false"
-        os.environ["JWT_SECRET_KEY"] = "test-jwt-secret-key-at-least-32-bytes"
-        os.environ["NIYAM_API_KEY"] = "test_niyam_key_12345678"
-        os.environ["NIYAM_API_SECRET"] = "test_niyam_secret_12345678"
-
-        # Clear cached settings and rebind SQLAlchemy engine to the temp test DB
-        from app.config import get_settings
-        get_settings.cache_clear()
-
-        from sqlalchemy.ext.asyncio import (
-            AsyncSession,
-            async_sessionmaker,
-            create_async_engine,
-        )
-        import app.database as db_mod
-        import app.main as main_mod
-        import app.services.scheduler as sched_mod
-
-        test_engine = create_async_engine(
-            os.environ["DATABASE_URL"],
-            connect_args={"check_same_thread": False},
-        )
-        test_session_maker = async_sessionmaker(
-            bind=test_engine,
-            class_=AsyncSession,
-            expire_on_commit=False,
-            autoflush=False,
-        )
-        orig_engine = db_mod.engine
-        orig_maker = db_mod.AsyncSessionLocal
-        db_mod.engine = test_engine
-        db_mod.AsyncSessionLocal = test_session_maker
-        main_mod.AsyncSessionLocal = test_session_maker
-        sched_mod.AsyncSessionLocal = test_session_maker
-
-        try:
-            with TestClient(main_mod.app) as tc:
-                yield tc
-        finally:
-            db_mod.engine = orig_engine
-            db_mod.AsyncSessionLocal = orig_maker
-            main_mod.AsyncSessionLocal = orig_maker
-            sched_mod.AsyncSessionLocal = orig_maker
 
 
 def test_full_auth_pin_multi_account_analytics_and_cycle(client: TestClient, monkeypatch):
@@ -156,6 +100,9 @@ def test_full_auth_pin_multi_account_analytics_and_cycle(client: TestClient, mon
     assert res_run.status_code == 200
     assert "stage1" in res_run.json()
 
+    assert client.put(
+        f"/api/accounts/{acct1_id}", json={"cached_balance_usdt": 100000}
+    ).status_code == 200
     res_order = client.post(
         "/api/bot/manual-order",
         json={"account_id": acct1_id, "symbol": "BTCINR", "side": "LONG", "quantity": 0.01},

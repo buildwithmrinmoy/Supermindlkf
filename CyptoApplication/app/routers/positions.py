@@ -1,4 +1,5 @@
 import asyncio
+import logging
 import time
 from typing import Optional
 
@@ -12,13 +13,71 @@ from app.dependencies import require_pin_unlocked
 from app.engine.executor import close_trade_position, compute_stage3_metrics
 from app.engine.strategy import compute_ema_series, evaluate_stage1
 from app.models import AccountRuntimeState, Trade, TradingAccount, User
+from app.routers.bot import ACCOUNT_BUSY
 from app.schemas import ClosePositionRequest
 from app.services.analytics import compute_analytics_overview
+from app.services.currency import quote_currency, quote_to_inr
 from app.services.niyam_client import NiyamAPIError
 from app.services.redis_cache import redis_cache
 from app.services.scheduler import bot_scheduler
+from app.services.trading_errors import EXCHANGE_FAILURES, to_http_error
 
 router = APIRouter(prefix="/api", tags=["positions-dashboard"])
+logger = logging.getLogger(__name__)
+
+
+async def _position_view(t: Trade, usd_inr: Optional[float]) -> dict:
+    """One open trade with money in INR. Prices stay in the contract's own currency.
+
+    Money fields are None when a USDT trade cannot be converted right now.
+    """
+    try:
+        ticker = await bot_scheduler.market.get_ticker_cached(t.symbol)
+        mark = float(ticker["markPrice"])
+    except Exception as exc:
+        logger.warning("No live price for open trade %s (%s): %s", t.id, t.symbol, exc)
+        mark = None
+    rate = quote_to_inr(t.symbol, usd_inr)
+    margin = float(t.margin_used)
+    view = {
+        "trade_id": t.id,
+        "symbol": t.symbol,
+        "side": t.side,
+        "currency": quote_currency(t.symbol),
+        "quantity": float(t.quantity),
+        "entry_price": float(t.entry_price),
+        "mark_price": mark,
+        "margin_used": round(margin * rate, 2) if rate else None,
+        "leverage": t.leverage,
+        "pnl_unrealized": None,
+        "roe_pct": None,
+        "f_paid": None,
+        "f_threshold": None,
+        "pnl_net_est": None,
+        "fee_hurdle_progress_pct": None,
+        "is_dry_run": t.is_dry_run,
+        "opened_at_ms": t.opened_at_ms,
+    }
+    if mark is None or rate is None:
+        return view
+    m = compute_stage3_metrics(
+        side=t.side,
+        entry_price=float(t.entry_price),
+        mark_price=mark,
+        quantity=float(t.quantity),
+        margin_used=margin,
+        fallback_fee_paid=float(t.fee_entry),
+    )
+    progress = m.pnl_unrealized / m.f_threshold * 100.0 if m.f_threshold > 0 else 0.0
+    view.update(
+        pnl_unrealized=round(m.pnl_unrealized * rate, 4),
+        roe_pct=round(m.roe_pct, 2),
+        f_paid=round(m.f_paid * rate, 4),
+        f_threshold=round(m.f_threshold * rate, 4),
+        pnl_net_est=round(m.pnl_net_est * rate, 4),
+        fee_hurdle_progress_pct=round(min(100.0, max(0.0, progress)), 1),
+    )
+    return view
 
 
 @router.get("/dashboard/summary")
@@ -64,6 +123,7 @@ async def get_dashboard_summary(
             detail=f"Live market data unavailable: {exc}",
         ) from exc
 
+    spec = await bot_scheduler.contracts.get(symbol)
     prices = await redis_cache.get_price_samples(symbol)
     if len(prices) < 21 and klines:
         prices = [c["close"] for c in klines]
@@ -73,7 +133,7 @@ async def get_dashboard_summary(
     ema21_series = compute_ema_series(closes, 21)
     klines_payload = {
         "symbol": symbol,
-        "currency": "INR" if symbol.upper().endswith("INR") else "USDT",
+        "currency": quote_currency(symbol),
         "interval": "1m",
         "candles": klines,
         "ema_9": [
@@ -106,59 +166,34 @@ async def get_dashboard_summary(
         )
     ).scalars().all()
 
-    open_positions_out = []
-    total_margin_used = 0.0
-    total_unrealized = 0.0
+    usd_inr = await bot_scheduler.market.get_usd_inr_rate()
+    open_positions_out = [await _position_view(t, usd_inr) for t in open_trades]
+    # The balance belongs to the active mode, so only that mode's margin reduces it.
+    is_dry_run = cfg.dry_run if cfg else True
+    mode_positions = [p for p in open_positions_out if p["is_dry_run"] == is_dry_run]
+    total_margin_used = sum(p["margin_used"] or 0.0 for p in mode_positions)
+    total_unrealized = sum(p["pnl_unrealized"] or 0.0 for p in mode_positions)
+    unpriced_positions = sum(1 for p in mode_positions if p["pnl_unrealized"] is None)
     allocation_by_symbol: dict[str, float] = {}
-
-    for t in open_trades:
-        t_ticker = (
-            ticker
-            if t.symbol == symbol
-            else await bot_scheduler.market.get_ticker_cached(t.symbol)
-        )
-        mark = float(t_ticker.get("markPrice") or t.entry_price)
-        m = compute_stage3_metrics(
-            side=t.side,
-            entry_price=float(t.entry_price),
-            mark_price=mark,
-            quantity=float(t.quantity),
-            margin_used=float(t.margin_used),
-            fallback_fee_paid=float(t.fee_entry),
-        )
-        margin_val = float(t.margin_used)
-        total_margin_used += margin_val
-        total_unrealized += m.pnl_unrealized
-        allocation_by_symbol[t.symbol] = allocation_by_symbol.get(t.symbol, 0.0) + margin_val
-        open_positions_out.append(
-            {
-                "trade_id": t.id,
-                "symbol": t.symbol,
-                "side": t.side,
-                "quantity": float(t.quantity),
-                "entry_price": float(t.entry_price),
-                "mark_price": mark,
-                "margin_used": margin_val,
-                "leverage": t.leverage,
-                "pnl_unrealized": round(m.pnl_unrealized, 4),
-                "roe_pct": round(m.roe_pct, 2),
-                "f_paid": round(m.f_paid, 4),
-                "f_threshold": round(m.f_threshold, 4),
-                "pnl_net_est": round(m.pnl_net_est, 4),
-                "is_dry_run": t.is_dry_run,
-                "opened_at_ms": t.opened_at_ms,
-            }
-        )
+    for p in mode_positions:
+        if p["margin_used"] is not None:
+            allocation_by_symbol[p["symbol"]] = (
+                allocation_by_symbol.get(p["symbol"], 0.0) + p["margin_used"]
+            )
 
     avail_bal = float(active_acct.cached_balance_usdt)
     free_inr = max(0.0, avail_bal - total_margin_used)
     allocation_slices = [{"label": "Available INR", "value": round(free_inr, 2)}] + [
-        {"label": sym, "value": round(val, 2)} for sym, val in allocation_by_symbol.items()
+        {
+            "label": f"{sym} (in ₹)" if quote_currency(sym) == "USDT" else sym,
+            "value": round(val, 2),
+        }
+        for sym, val in allocation_by_symbol.items()
     ]
 
     # 7D analytics preview for the Dashboard Bar Graph widget
     analytics_7d = await compute_analytics_overview(
-        db=db, user_id=user.id, account_id=active_acct.id, period="7D"
+        db=db, user_id=user.id, account_id=active_acct.id, period="7D", usd_inr=usd_inr
     )
 
     cooldown_remaining = 0
@@ -174,6 +209,8 @@ async def get_dashboard_summary(
             "balance_usdt": round(avail_bal, 2),
             "allocated_margin": round(total_margin_used, 2),
             "unrealized_pnl": round(total_unrealized, 2),
+            "free_margin": round(free_inr, 2),
+            "unpriced_positions": unpriced_positions,
             "bot_enabled": cfg.bot_enabled if cfg else False,
             "dry_run": cfg.dry_run if cfg else True,
             "symbol": symbol,
@@ -187,6 +224,8 @@ async def get_dashboard_summary(
             "preset_name": cfg.preset_name if cfg else "BALANCED_MOMENTUM",
         },
         "ticker": ticker,
+        "usd_inr": usd_inr,
+        "contract": spec.to_public_dict() if spec else None,
         "klines": klines_payload,
         "stage1": stage1.to_api_dict(),
         "open_positions": open_positions_out,
@@ -221,46 +260,17 @@ async def list_open_positions(
         )
     ).scalars().all()
 
-    out = []
-    for t in open_trades:
-        ticker = await bot_scheduler.market.get_ticker_cached(t.symbol)
-        mark = float(ticker.get("markPrice") or t.entry_price)
-        m = compute_stage3_metrics(
-            side=t.side,
-            entry_price=float(t.entry_price),
-            mark_price=mark,
-            quantity=float(t.quantity),
-            margin_used=float(t.margin_used),
-            fallback_fee_paid=float(t.fee_entry),
-        )
-        progress = (
-            min(100.0, max(0.0, (m.pnl_unrealized / m.f_threshold) * 100.0))
-            if m.f_threshold > 0
-            else 0.0
-        )
-        out.append(
+    usd_inr = await bot_scheduler.market.get_usd_inr_rate()
+    return {
+        "positions": [
             {
-                "trade_id": t.id,
+                **await _position_view(t, usd_inr),
                 "account_id": t.account_id,
                 "account_label": acct_map[t.account_id].label,
-                "symbol": t.symbol,
-                "side": t.side,
-                "quantity": float(t.quantity),
-                "entry_price": float(t.entry_price),
-                "mark_price": mark,
-                "margin_used": float(t.margin_used),
-                "leverage": t.leverage,
-                "pnl_unrealized": round(m.pnl_unrealized, 4),
-                "roe_pct": round(m.roe_pct, 2),
-                "f_paid": round(m.f_paid, 4),
-                "f_threshold": round(m.f_threshold, 4),
-                "pnl_net_est": round(m.pnl_net_est, 4),
-                "fee_hurdle_progress_pct": round(progress, 1),
-                "is_dry_run": t.is_dry_run,
-                "opened_at_ms": t.opened_at_ms,
             }
-        )
-    return {"positions": out}
+            for t in open_trades
+        ]
+    }
 
 
 @router.post("/positions/close")
@@ -269,6 +279,27 @@ async def manual_close_position(
     user: User = Depends(require_pin_unlocked),
     db: AsyncSession = Depends(get_db),
 ):
+    if not payload.trade_id and not payload.symbol:
+        raise HTTPException(status_code=400, detail="Choose a position to close")
+    owned = await db.scalar(
+        select(TradingAccount.id).where(
+            TradingAccount.id == payload.account_id, TradingAccount.user_id == user.id
+        )
+    )
+    if owned is None:
+        raise HTTPException(status_code=404, detail="Account not found")
+    if not await redis_cache.acquire_account_lock(payload.account_id):
+        raise HTTPException(status_code=409, detail=ACCOUNT_BUSY)
+    try:
+        return await _close_locked(payload, db)
+    except EXCHANGE_FAILURES as exc:
+        logger.warning("Close failed for account %s: %r", payload.account_id, exc)
+        raise to_http_error(exc, "close order") from exc
+    finally:
+        await redis_cache.release_account_lock(payload.account_id)
+
+
+async def _close_locked(payload: ClosePositionRequest, db: AsyncSession) -> dict:
     acct = (
         await db.execute(
             select(TradingAccount)
@@ -276,29 +307,26 @@ async def manual_close_position(
                 selectinload(TradingAccount.bot_config),
                 selectinload(TradingAccount.runtime_state),
             )
-            .where(
-                TradingAccount.id == payload.account_id,
-                TradingAccount.user_id == user.id,
-            )
+            .where(TradingAccount.id == payload.account_id)
         )
-    ).scalar_one_or_none()
-    if not acct or not acct.bot_config:
+    ).scalar_one()
+    if not acct.bot_config:
         raise HTTPException(status_code=404, detail="Account not found")
 
     filters = [Trade.account_id == acct.id, Trade.status == "OPEN"]
     if payload.trade_id:
         filters.append(Trade.id == payload.trade_id)
-    elif payload.symbol:
+    else:
         filters.append(Trade.symbol == payload.symbol.upper())
 
-    trade = (await db.execute(select(Trade).where(and_(*filters)))).scalar_one_or_none()
+    trade = (await db.execute(select(Trade).where(and_(*filters)))).scalars().first()
     if not trade:
         raise HTTPException(status_code=404, detail="Open position not found")
 
     ticker = await bot_scheduler.market.get_ticker_cached(trade.symbol)
-    mark = float(ticker.get("markPrice") or trade.entry_price)
-    rt = acct.runtime_state or AccountRuntimeState(account_id=acct.id)
-    if acct.runtime_state is None:
+    rt = acct.runtime_state
+    if rt is None:
+        rt = AccountRuntimeState(account_id=acct.id)
         db.add(rt)
         await db.flush()
 
@@ -309,9 +337,11 @@ async def manual_close_position(
         config=acct.bot_config,
         runtime=rt,
         trade=trade,
-        exit_price=mark,
+        exit_price=float(ticker["markPrice"]),
         exit_reason="MANUAL_CLOSE",
         t_now_ms=int(time.time() * 1000),
+        spec=await bot_scheduler.contracts.get(trade.symbol),
+        usd_inr=await bot_scheduler.market.get_usd_inr_rate(),
     )
     await db.commit()
     return {

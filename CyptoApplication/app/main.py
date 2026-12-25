@@ -1,7 +1,8 @@
 from contextlib import asynccontextmanager
 import logging
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.config import get_settings
@@ -51,6 +52,16 @@ app = FastAPI(
     redoc_url=None,
     lifespan=lifespan,
 )
+
+
+@app.exception_handler(Exception)
+async def unexpected_error(_: Request, __: Exception) -> JSONResponse:
+    # Starlette still logs the traceback; the UI needs JSON it can show.
+    return JSONResponse(
+        status_code=500,
+        content={"detail": "Something went wrong on our server. Nothing was confirmed; check your positions before retrying."},
+    )
+
 
 app.mount("/static", StaticFiles(directory="app/static"), name="static")
 

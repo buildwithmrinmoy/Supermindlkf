@@ -1,5 +1,6 @@
 """Stages 2, 3 & 4: Order Execution, PnL Tracking, Exit Rules & Rollup Updates."""
 
+import asyncio
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from decimal import Decimal
@@ -21,9 +22,49 @@ from app.models import (
     TradingAccount,
 )
 from app.security import decrypt_api_credential
-from app.services.niyam_client import NiyamAPIError, NiyamClient
+from app.services.contracts import ContractSpec
+from app.services.currency import CurrencyRateUnavailable, quote_to_inr
+from app.services.niyam_client import (
+    NiyamAPIError,
+    NiyamClient,
+    order_id_of,
+    position_symbol,
+)
 
 logger = logging.getLogger(__name__)
+
+
+def effective_taker_fee(config: BotConfig, spec: Optional[ContractSpec]) -> float:
+    """Prefer the fee the exchange publishes over the stored default."""
+    return spec.taker_fee_rate if spec else float(config.taker_fee_rate)
+
+
+def average_fill(fills: List[Dict[str, Any]], order_id: str) -> Optional[tuple[float, float]]:
+    """Return (average price, total fee) over every partial fill of one order."""
+    matched = [f for f in fills if order_id and order_id_of(f) == order_id]
+    qty = sum(float(f.get("quantity") or 0) for f in matched)
+    if qty <= 0:
+        return None
+    price = sum(float(f["price"]) * float(f["quantity"]) for f in matched) / qty
+    fee = sum(abs(float(f.get("fee") or 0)) for f in matched)
+    return price, fee
+
+
+async def reconcile_fill(
+    niyam: NiyamClient, api_key: str, api_secret: str, symbol: str, order_id: str
+) -> Optional[tuple[float, float]]:
+    """Read the real fill price and fee. MARKET fills can lag the order response."""
+    for delay in (0.0, 0.7):
+        await asyncio.sleep(delay)
+        try:
+            fills = await niyam.get_trade_history(api_key, api_secret, symbol)
+            found = average_fill(fills, order_id)
+        except Exception as exc:
+            logger.warning("Could not read fills for order %s: %s", order_id, exc)
+            return None
+        if found:
+            return found
+    return None
 
 
 @dataclass
@@ -143,13 +184,18 @@ async def close_trade_position(
     exit_price: float,
     exit_reason: str,
     t_now_ms: int,
+    spec: Optional[ContractSpec] = None,
+    usd_inr: Optional[float] = None,
 ) -> Trade:
     """Execute Stage 4 close (Dry-Run or Live reduceOnly MARKET) & post-close state updates."""
+    to_inr = quote_to_inr(trade.symbol, usd_inr)
+    if trade.is_dry_run and to_inr is None:
+        raise CurrencyRateUnavailable()
     side_close = "SELL" if trade.side == "LONG" else "BUY"
     qty = float(trade.quantity)
     entry_price = float(trade.entry_price)
     fee_entry = float(trade.fee_entry)
-    fee_exit = abs(exit_price * qty * float(config.taker_fee_rate))
+    fee_exit = abs(exit_price * qty * effective_taker_fee(config, spec))
     exchange_order_id = f"DRY-EXIT-{t_now_ms}-{trade.id}"
     raw_resp: Dict[str, Any] = {"simulated": True, "price": exit_price}
 
@@ -166,19 +212,12 @@ async def close_trade_position(
             reduce_only=True,
         )
         raw_resp = resp
-        exchange_order_id = str(
-            resp.get("orderId") or resp.get("id") or exchange_order_id
+        exchange_order_id = order_id_of(resp) or f"LIVE-EXIT-{t_now_ms}-{trade.id}"
+        filled = await reconcile_fill(
+            niyam, api_key, api_secret, trade.symbol, order_id_of(resp)
         )
-        # Fetch recent fills to reconcile actual P_exit and F_exit
-        try:
-            fills = await niyam.get_trade_history(api_key, api_secret, trade.symbol)
-            for fill in fills:
-                if str(fill.get("orderId") or "") == exchange_order_id:
-                    exit_price = float(fill.get("price") or exit_price)
-                    fee_exit = abs(float(fill.get("fee") or fill.get("commission") or fee_exit))
-                    break
-        except Exception as exc:
-            logger.warning("Could not reconcile exit fills for trade %s: %s", trade.id, exc)
+        if filled:
+            exit_price, fee_exit = filled
 
     d = 1 if trade.side == "LONG" else -1
     pnl_realized = d * (exit_price - entry_price) * qty
@@ -204,7 +243,8 @@ async def close_trade_position(
     trade.closed_at_ms = t_now_ms
 
     if trade.is_dry_run:
-        account.cached_balance_usdt += Decimal(str(round(pnl_net, 8)))
+        # The balance is held in INR, so USDT results are converted first.
+        account.cached_balance_usdt += Decimal(str(round(pnl_net * to_inr, 8)))
 
     close_order = Order(
         account_id=account.id,
@@ -237,6 +277,26 @@ async def close_trade_position(
     return trade
 
 
+async def open_margin_inr(
+    db: AsyncSession, account_id: int, is_dry_run: bool, usd_inr: Optional[float]
+) -> float:
+    """INR margin already locked by open trades of the same mode."""
+    rows = await db.execute(
+        select(Trade.symbol, Trade.margin_used).where(
+            Trade.account_id == account_id,
+            Trade.status == "OPEN",
+            Trade.is_dry_run.is_(is_dry_run),
+        )
+    )
+    total = 0.0
+    for symbol, margin in rows.all():
+        rate = quote_to_inr(symbol, usd_inr)
+        if rate is None:
+            raise CurrencyRateUnavailable()
+        total += float(margin) * rate
+    return total
+
+
 async def open_trade_position(
     db: AsyncSession,
     niyam: NiyamClient,
@@ -249,14 +309,13 @@ async def open_trade_position(
     entry_price: float,
     leverage: int,
     t_now_ms: int,
+    spec: Optional[ContractSpec] = None,
 ) -> Trade:
     """Execute Stage 2 entry (Dry-Run or Live MARKET order) and persist Trade + Order."""
     order_side = "BUY" if side == "LONG" else "SELL"
-    notional, _ = compute_margin_required(
-        entry_price, quantity, leverage, float(config.taker_fee_rate)
-    )
-    margin_used = notional / float(max(leverage, 1))
-    fee_entry = abs(notional * float(config.taker_fee_rate))
+    fee_rate = effective_taker_fee(config, spec)
+    notional, _ = compute_margin_required(entry_price, quantity, leverage, fee_rate)
+    fee_entry = abs(notional * fee_rate)
     exchange_order_id = f"DRY-ENTRY-{t_now_ms}-{account.id}"
     exchange_pos_id = f"DRY-POS-{t_now_ms}-{account.id}"
     raw_resp: Dict[str, Any] = {"simulated": True, "price": entry_price}
@@ -264,9 +323,10 @@ async def open_trade_position(
     if not config.dry_run:
         api_key = decrypt_api_credential(account.api_key_encrypted)
         api_secret = decrypt_api_credential(account.api_secret_encrypted)
-        if runtime.last_leverage_synced != leverage:
-            await niyam.update_leverage_preference(api_key, api_secret, symbol, leverage)
-            runtime.last_leverage_synced = leverage
+        # Leverage is stored per contract on the exchange and can also be changed
+        # there, so it is set before every entry instead of trusting a local copy.
+        await niyam.update_leverage(api_key, api_secret, symbol, leverage)
+        runtime.last_leverage_synced = leverage
 
         resp = await niyam.place_order(
             api_key=api_key,
@@ -278,14 +338,18 @@ async def open_trade_position(
             reduce_only=False,
         )
         raw_resp = resp
-        exchange_order_id = str(
-            resp.get("orderId") or resp.get("id") or exchange_order_id
+        exchange_order_id = order_id_of(resp) or f"LIVE-ENTRY-{t_now_ms}-{account.id}"
+        # Fills carry the order id, so the entry order id is what identifies this trade.
+        exchange_pos_id = exchange_order_id
+        filled = await reconcile_fill(
+            niyam, api_key, api_secret, symbol, order_id_of(resp)
         )
-        exchange_pos_id = str(resp.get("positionId") or exchange_order_id)
-        if resp.get("avgPrice") or resp.get("price"):
-            entry_price = float(resp.get("avgPrice") or resp.get("price"))
-        if resp.get("fee") is not None:
-            fee_entry = abs(float(resp.get("fee")))
+        if filled:
+            entry_price, fee_entry = filled
+        elif float(resp.get("price") or 0) > 0:
+            entry_price = float(resp["price"])
+
+    margin_used = entry_price * quantity / float(max(leverage, 1))
 
     trade = Trade(
         account_id=account.id,
@@ -333,6 +397,8 @@ async def run_account_cycle(
     prices: List[float],
     ticker: Dict[str, Any],
     t_now_ms: int,
+    spec: Optional[ContractSpec] = None,
+    usd_inr: Optional[float] = None,
 ) -> Dict[str, Any]:
     """Execute one full 4-stage pipeline tick for a single account."""
     symbol = config.symbol
@@ -371,15 +437,10 @@ async def run_account_cycle(
                 api_key = decrypt_api_credential(account.api_key_encrypted)
                 api_secret = decrypt_api_credential(account.api_secret_encrypted)
                 fills = await niyam.get_trade_history(api_key, api_secret, symbol)
-                pos_id = open_trade.exchange_position_id
-                matched = [
-                    abs(float(fl.get("fee") or fl.get("commission") or 0.0))
-                    for fl in fills
-                    if not pos_id or str(fl.get("positionId") or fl.get("orderId") or "") == pos_id
-                ]
-                if matched:
-                    fills_fees = matched
-            except NiyamAPIError as exc:
+                entry_fill = average_fill(fills, open_trade.exchange_position_id or "")
+                if entry_fill:
+                    fills_fees = [entry_fill[1]]
+            except Exception as exc:
                 logger.warning("Account %s trade-history fetch failed: %s", account.id, exc)
 
         metrics = compute_stage3_metrics(
@@ -411,6 +472,8 @@ async def run_account_cycle(
                 exit_price=mark_price,
                 exit_reason=exit_trigger,
                 t_now_ms=t_now_ms,
+                spec=spec,
+                usd_inr=usd_inr,
             )
             return {
                 "account_id": account.id,
@@ -443,7 +506,7 @@ async def run_account_cycle(
             api_secret = decrypt_api_credential(account.api_secret_encrypted)
             live_positions = await niyam.get_open_positions(api_key, api_secret)
             live_open_count = sum(
-                1 for p in live_positions if str(p.get("symbol") or "").upper() == symbol.upper()
+                1 for p in live_positions if position_symbol(p) == symbol.upper()
             )
         except Exception as exc:
             logger.warning("Account %s open position check failed: %s", account.id, exc)
@@ -454,6 +517,10 @@ async def run_account_cycle(
     action = "HOLD"
 
     if stage1.decision in ("LONG", "SHORT"):
+        to_inr = quote_to_inr(symbol, usd_inr)
+        if to_inr is None:
+            raise CurrencyRateUnavailable()
+        used_margin = await open_margin_inr(db, account.id, config.dry_run, usd_inr)
         guard = check_pre_entry_guards(
             symbol=symbol,
             open_positions_count=live_open_count,
@@ -465,8 +532,11 @@ async def run_account_cycle(
             entry_price=mark_price,
             requested_quantity=float(config.order_quantity),
             leverage=config.leverage,
-            taker_fee_rate=float(config.taker_fee_rate),
-            available_balance=float(account.cached_balance_usdt),
+            taker_fee_rate=effective_taker_fee(config, spec),
+            available_balance=(float(account.cached_balance_usdt) - used_margin)
+            / to_inr,
+            spec=spec,
+            require_spec=not config.dry_run,
         )
         if guard.passed:
             await open_trade_position(
@@ -481,6 +551,7 @@ async def run_account_cycle(
                 entry_price=mark_price,
                 leverage=config.leverage,
                 t_now_ms=t_now_ms,
+                spec=spec,
             )
             action = f"OPENED_{stage1.decision}"
         else:

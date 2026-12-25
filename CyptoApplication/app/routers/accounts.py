@@ -36,7 +36,7 @@ def _serialize_account(acct: TradingAccount) -> dict:
         ),
         "bot_config": {
             "preset_name": cfg.preset_name if cfg else "BALANCED_MOMENTUM",
-            "symbol": cfg.symbol if cfg else "BTCUSDT",
+            "symbol": cfg.symbol if cfg else "BTCINR",
             "leverage": cfg.leverage if cfg else 5,
             "order_quantity": float(cfg.order_quantity) if cfg else 0.01,
             "cooldown_seconds": cfg.cooldown_seconds if cfg else 30,
@@ -44,7 +44,7 @@ def _serialize_account(acct: TradingAccount) -> dict:
             "exit_mode": cfg.exit_mode if cfg else "TAKE_PROFIT_ONLY",
             "dry_run": cfg.dry_run if cfg else True,
             "bot_enabled": cfg.bot_enabled if cfg else False,
-            "taker_fee_rate": float(cfg.taker_fee_rate) if cfg else 0.0005,
+            "taker_fee_rate": float(cfg.taker_fee_rate) if cfg else 0.001,
             "cycle_interval_seconds": cfg.cycle_interval_seconds if cfg else 5,
         },
         "runtime_state": {
@@ -193,7 +193,7 @@ async def test_account_connection(
         raise HTTPException(status_code=404, detail="Account not found")
 
     settings = get_settings()
-    symbol = settings.NIYAM_DEFAULT_SYMBOL or "BTCUSDT"
+    symbol = settings.NIYAM_DEFAULT_SYMBOL or "BTCINR"
 
     # 1. Test public unsigned endpoint for basic reachability
     public_api_ok = False

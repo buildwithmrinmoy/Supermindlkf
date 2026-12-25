@@ -207,7 +207,7 @@ class RedisCacheService:
 
     # -------- Distributed Per-Account Execution Lock --------
 
-    async def acquire_account_lock(self, account_id: int, ttl_ms: int = 15000) -> bool:
+    async def acquire_account_lock(self, account_id: int, ttl_ms: int = 60000) -> bool:
         key = f"acct:lock:{account_id}"
         if self._redis is not None:
             res = await self._redis.set(key, "1", px=ttl_ms, nx=True)
