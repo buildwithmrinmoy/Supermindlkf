@@ -13,7 +13,7 @@ settings = get_settings()
 connect_args = {}
 engine_kwargs = {
     "echo": False,
-    "pool_pre_ping": True,
+    "pool_pre_ping": not settings.DATABASE_URL.startswith("mysql+aiomysql"),
 }
 if settings.DATABASE_URL.startswith("sqlite"):
     connect_args = {"check_same_thread": False}
