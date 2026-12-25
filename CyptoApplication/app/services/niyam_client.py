@@ -87,8 +87,8 @@ class NiyamClient:
         if self._client is None or self._client.is_closed:
             self._client = httpx.AsyncClient(
                 base_url=self.base_url,
-                timeout=httpx.Timeout(self.timeout, connect=5.0),
-                limits=httpx.Limits(max_connections=100, max_keepalive_connections=25),
+                timeout=httpx.Timeout(self.timeout, connect=3.0),
+                limits=httpx.Limits(max_connections=100, max_keepalive_connections=30),
             )
         return self._client
 
@@ -157,7 +157,7 @@ class NiyamClient:
         end_time: Optional[int] = None,
     ) -> Any:
         body: Dict[str, Any] = {
-            "symbol": symbol,
+            "pair": symbol,
             "interval": interval,
             "limit": limit,
         }

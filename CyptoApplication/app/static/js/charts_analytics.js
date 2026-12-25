@@ -30,7 +30,7 @@ window.AnalyticsCharts = {
         labels: rows.map((r) => r.date),
         datasets: [
           {
-            label: "Net PnL ($)",
+            label: "Net PnL (₹)",
             data: rows.map((r) => r.net_pnl),
             backgroundColor: rows.map((r) => (r.net_pnl >= 0 ? "#4CAF50" : "#DF514C")),
             borderRadius: 2,
@@ -49,8 +49,8 @@ window.AnalyticsCharts = {
                 const r = rows[item.dataIndex];
                 return [
                   `Trades: ${r.trades} (${r.wins}W / ${r.losses}L)`,
-                  `Gross PnL: $${r.gross_pnl.toFixed(2)}`,
-                  `Total Fees: $${r.fees.toFixed(2)}`,
+                  `Gross PnL: ₹${r.gross_pnl.toFixed(2)}`,
+                  `Total Fees: ₹${r.fees.toFixed(2)}`,
                 ];
               },
             },
@@ -78,14 +78,14 @@ window.AnalyticsCharts = {
         labels: rows.map((r) => r.date),
         datasets: [
           {
-            label: "Gross PnL ($)",
+            label: "Gross PnL (₹)",
             data: rows.map((r) => r.gross_pnl),
             backgroundColor: "#4184F3",
             borderRadius: 2,
             maxBarThickness: 22,
           },
           {
-            label: "Fees Paid ($)",
+            label: "Fees Paid (₹)",
             data: rows.map((r) => r.fees),
             backgroundColor: "#FF5722",
             borderRadius: 2,
@@ -118,7 +118,7 @@ window.AnalyticsCharts = {
         labels: accounts.map((a) => a.label.split("·")[0].trim()),
         datasets: [
           {
-            label: "Net PnL ($)",
+            label: "Net PnL (₹)",
             data: accounts.map((a) => a.net_pnl),
             backgroundColor: accounts.map((a) => (a.net_pnl >= 0 ? "#4CAF50" : "#DF514C")),
             borderRadius: 2,
@@ -211,7 +211,7 @@ window.AnalyticsCharts = {
         labels: points.map((p) => p.label),
         datasets: [
           {
-            label: "Cumulative Net PnL ($)",
+            label: "Cumulative Net PnL (₹)",
             data: points.map((p) => p.cumulative_net_pnl),
             borderColor: "#4184F3",
             backgroundColor: "rgba(65, 132, 243, 0.10)",

@@ -1,16 +1,46 @@
-from fastapi import APIRouter, Depends
+from typing import Optional
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from app.dependencies import require_pin_unlocked
 from app.engine.strategy import compute_ema_series
 from app.models import User
-from app.services.scheduler import bot_scheduler
+from app.services.niyam_client import NiyamAPIError
+from app.services.scheduler import WATCHLIST_INR_SYMBOLS, bot_scheduler
 
 router = APIRouter(prefix="/api/market", tags=["market"])
 
 
+@router.get("/watchlist")
+async def get_watchlist(
+    symbols: Optional[str] = Query(default=None),
+    _: User = Depends(require_pin_unlocked),
+):
+    sym_list = (
+        [s.strip().upper() for s in symbols.split(",") if s.strip()]
+        if symbols
+        else WATCHLIST_INR_SYMBOLS
+    )
+    tickers = await bot_scheduler.market.get_watchlist_cached(sym_list)
+    if not tickers:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Unable to fetch live market data from Niyam Exchange",
+        )
+    return {"currency": "INR", "tickers": tickers}
+
+
 @router.get("/ticker/{symbol}")
 async def get_ticker(symbol: str, _: User = Depends(require_pin_unlocked)):
-    return await bot_scheduler.market.get_ticker_cached(symbol.upper())
+    try:
+        return await bot_scheduler.market.get_ticker_cached(symbol.upper())
+    except NiyamAPIError as exc:
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=exc.message) from exc
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Live ticker unavailable: {exc}",
+        ) from exc
 
 
 @router.get("/klines/{symbol}")
@@ -21,14 +51,24 @@ async def get_klines(
     _: User = Depends(require_pin_unlocked),
 ):
     sym = symbol.upper()
-    candles = await bot_scheduler.market.get_klines_cached(
-        sym, interval=interval, limit=min(limit, 200)
-    )
+    try:
+        candles = await bot_scheduler.market.get_klines_cached(
+            sym, interval=interval, limit=min(limit, 200)
+        )
+    except NiyamAPIError as exc:
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=exc.message) from exc
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Live klines unavailable: {exc}",
+        ) from exc
+
     closes = [c["close"] for c in candles]
     ema9 = compute_ema_series(closes, 9)
     ema21 = compute_ema_series(closes, 21)
     return {
         "symbol": sym,
+        "currency": "INR" if sym.endswith("INR") else "USDT",
         "interval": interval,
         "candles": candles,
         "ema_9": [

@@ -1,3 +1,4 @@
+import asyncio
 from decimal import Decimal
 import time
 from typing import Literal, Optional
@@ -201,8 +202,10 @@ async def run_single_cycle_now(
         await db.flush()
 
     sym = acct.bot_config.symbol
-    await bot_scheduler.market.get_klines_cached(sym)
-    ticker = await bot_scheduler.market.get_ticker_cached(sym)
+    _, ticker = await asyncio.gather(
+        bot_scheduler.market.get_klines_cached(sym),
+        bot_scheduler.market.get_ticker_cached(sym),
+    )
     prices = await redis_cache.get_price_samples(sym)
     t_now_ms = int(time.time() * 1000)
 

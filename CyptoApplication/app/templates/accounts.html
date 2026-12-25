@@ -34,7 +34,7 @@
           <th>Account Label</th>
           <th>Masked API Key</th>
           <th>Symbol / Preset</th>
-          <th>Balance (USDT)</th>
+          <th>Balance (INR)</th>
           <th>Mode</th>
           <th>Bot Status</th>
           <th>Verified</th>
@@ -70,8 +70,8 @@
         <input id="newApiSecret" type="password" class="form-control" placeholder="Paste API secret" required />
       </div>
       <div class="form-group">
-        <label for="newBalance" class="form-label">Initial USDT Balance (Dry-Run Reference)</label>
-        <input id="newBalance" type="number" step="0.01" class="form-control num" value="10000" required />
+        <label for="newBalance" class="form-label">Account Balance (INR)</label>
+        <input id="newBalance" type="number" step="0.01" class="form-control num" value="0" required />
       </div>
       <div id="addModalErr" style="color:#DF514C; font-size:12px; min-height:18px; margin-bottom:8px;"></div>
       <button type="submit" class="btn btn-primary btn-block">Save Encrypted Account</button>
@@ -95,7 +95,7 @@
     document.getElementById("newApiSecret").required = !isEdit;
     document.getElementById("keyOptionalHint").style.display = isEdit ? "inline" : "none";
     document.getElementById("secretOptionalHint").style.display = isEdit ? "inline" : "none";
-    document.getElementById("newBalance").value = isEdit ? acct.cached_balance_usdt : 10000;
+    document.getElementById("newBalance").value = isEdit ? acct.cached_balance_usdt : 0;
     document.getElementById("addModalErr").textContent = "";
     document.getElementById("addAccountModal").style.display = "flex";
   }

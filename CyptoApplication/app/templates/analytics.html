@@ -27,10 +27,10 @@
     </select>
     <select id="filterSymbol" class="form-select" style="width:auto;">
       <option value="ALL">All Symbols</option>
-      <option value="BTCUSDT">BTCUSDT</option>
-      <option value="ETHUSDT">ETHUSDT</option>
-      <option value="SOLUSDT">SOLUSDT</option>
-      <option value="BNBUSDT">BNBUSDT</option>
+      <option value="BTCINR">BTCINR</option>
+      <option value="ETHINR">ETHINR</option>
+      <option value="SOLINR">SOLINR</option>
+      <option value="BNBINR">BNBINR</option>
     </select>
     <button type="button" class="btn btn-primary btn-sm" onclick="exportAnalyticsCsv()">Export CSV</button>
   </div>
@@ -40,11 +40,11 @@
 <div class="kpi-strip">
   <div class="kpi-card">
     <div class="kpi-label">Net Realized PnL</div>
-    <div id="kpiNetPnl" class="kpi-value num">$0.00</div>
+    <div id="kpiNetPnl" class="kpi-value num">₹0.00</div>
   </div>
   <div class="kpi-card">
     <div class="kpi-label">Gross PnL / Fees</div>
-    <div id="kpiGrossFees" class="kpi-value num" style="font-size:15px;">$0.00 / $0.00</div>
+    <div id="kpiGrossFees" class="kpi-value num" style="font-size:15px;">₹0.00 / ₹0.00</div>
   </div>
   <div class="kpi-card">
     <div class="kpi-label">Win Rate</div>
@@ -60,7 +60,7 @@
   </div>
   <div class="kpi-card">
     <div class="kpi-label">Max Drawdown</div>
-    <div id="kpiDrawdown" class="kpi-value num text-red">$0.00</div>
+    <div id="kpiDrawdown" class="kpi-value num text-red">₹0.00</div>
   </div>
 </div>
 
@@ -183,7 +183,7 @@
     netEl.className = `kpi-value num ${k.net_pnl >= 0 ? "text-green" : "text-red"}`;
 
     document.getElementById("kpiGrossFees").textContent =
-      `${NiyamPortal.fmtUsd(k.gross_pnl, true)} / $${k.total_fees.toFixed(2)}`;
+      `${NiyamPortal.fmtInr(k.gross_pnl, true)} / ₹${k.total_fees.toFixed(2)}`;
     document.getElementById("kpiWinRate").textContent = `${k.win_rate_pct.toFixed(1)}% (${k.wins}/${k.total_trades})`;
     document.getElementById("kpiProfitFactor").textContent = k.profit_factor.toFixed(2);
     const roeEl = document.getElementById("kpiAvgRoe");
@@ -207,9 +207,9 @@
           <td class="num">${r.trades} (${r.wins}W / ${r.losses}L)</td>
           <td class="num">${r.win_rate_pct.toFixed(1)}%</td>
           <td class="num">${r.avg_hold_seconds.toFixed(0)}s</td>
-          <td class="num ${r.gross_pnl >= 0 ? "text-green" : "text-red"}">${NiyamPortal.fmtUsd(r.gross_pnl, true)}</td>
-          <td class="num">$${r.total_fees.toFixed(2)}</td>
-          <td class="num ${r.net_pnl >= 0 ? "text-green" : "text-red"}" style="font-weight:600;">${NiyamPortal.fmtUsd(r.net_pnl, true)}</td>
+          <td class="num ${r.gross_pnl >= 0 ? "text-green" : "text-red"}">${NiyamPortal.fmtInr(r.gross_pnl, true)}</td>
+          <td class="num">₹${r.total_fees.toFixed(2)}</td>
+          <td class="num ${r.net_pnl >= 0 ? "text-green" : "text-red"}" style="font-weight:600;">${NiyamPortal.fmtInr(r.net_pnl, true)}</td>
           <td class="num ${r.avg_roe_pct >= 0 ? "text-green" : "text-red"}">${r.avg_roe_pct >= 0 ? "+" : ""}${r.avg_roe_pct.toFixed(2)}%</td>
         </tr>
       `

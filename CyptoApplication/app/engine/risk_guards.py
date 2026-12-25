@@ -7,6 +7,10 @@ from typing import Dict, Tuple
 
 SYMBOL_SPECS: Dict[str, Tuple[float, float]] = {
     # symbol: (min_qty, step_size)
+    "BTCINR": (0.001, 0.001),
+    "ETHINR": (0.01, 0.01),
+    "SOLINR": (0.1, 0.1),
+    "BNBINR": (0.01, 0.01),
     "BTCUSDT": (0.001, 0.001),
     "ETHUSDT": (0.01, 0.01),
     "SOLUSDT": (0.1, 0.1),

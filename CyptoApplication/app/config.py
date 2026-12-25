@@ -33,8 +33,8 @@ class Settings(BaseSettings):
     NIYAM_BASE_URL: str = "https://api.niyam.exchange"
     NIYAM_API_KEY: str = ""
     NIYAM_API_SECRET: str = ""
-    NIYAM_DEFAULT_SYMBOL: str = "BTCUSDT"
-    NIYAM_HTTP_TIMEOUT_SECONDS: float = 10.0
+    NIYAM_DEFAULT_SYMBOL: str = "BTCINR"
+    NIYAM_HTTP_TIMEOUT_SECONDS: float = 6.0
 
     BOT_SCHEDULER_ENABLED: bool = True
     BOT_TICK_INTERVAL_SECONDS: int = 5

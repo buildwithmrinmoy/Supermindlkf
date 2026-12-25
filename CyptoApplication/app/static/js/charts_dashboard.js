@@ -96,7 +96,7 @@ window.DashboardCharts = {
         labels: labels.length ? labels : ["No Trades"],
         datasets: [
           {
-            label: "Net PnL ($)",
+            label: "Net PnL (₹)",
             data: vals.length ? vals : [0],
             backgroundColor: colors.length ? colors : ["#EEEEEE"],
             borderRadius: 2,
@@ -113,8 +113,8 @@ window.DashboardCharts = {
             callbacks: {
               label: (item) => {
                 const row = dailyBars[item.dataIndex];
-                if (!row) return "$0.00";
-                return `Net: $${row.net_pnl.toFixed(2)} (Gross $${row.gross_pnl.toFixed(2)}, Fees $${row.fees.toFixed(2)})`;
+                if (!row) return "₹0.00";
+                return `Net: ₹${row.net_pnl.toFixed(2)} (Gross ₹${row.gross_pnl.toFixed(2)}, Fees ₹${row.fees.toFixed(2)})`;
               },
             },
           },

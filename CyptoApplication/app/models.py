@@ -58,7 +58,7 @@ class TradingAccount(Base):
     api_secret_encrypted: Mapped[str] = mapped_column(Text, nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     cached_balance_usdt: Mapped[Decimal] = mapped_column(
-        Numeric(20, 8), nullable=False, default=Decimal("10000.0")
+        Numeric(20, 8), nullable=False, default=Decimal("0.0")
     )
     last_verified_at: Mapped[Optional[datetime]] = mapped_column(
         DateTime(timezone=True), nullable=True
@@ -88,7 +88,7 @@ class BotConfig(Base):
     preset_name: Mapped[str] = mapped_column(
         String(50), nullable=False, default="BALANCED_MOMENTUM"
     )
-    symbol: Mapped[str] = mapped_column(String(24), nullable=False, default="BTCUSDT")
+    symbol: Mapped[str] = mapped_column(String(24), nullable=False, default="BTCINR")
     leverage: Mapped[int] = mapped_column(Integer, nullable=False, default=5)
     order_quantity: Mapped[Decimal] = mapped_column(
         Numeric(20, 8), nullable=False, default=Decimal("0.01")

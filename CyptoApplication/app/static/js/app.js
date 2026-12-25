@@ -3,9 +3,11 @@
 window.NiyamPortal = {
   accounts: [],
   activeAccountId: parseInt(localStorage.getItem("niyam_active_account_id") || "0", 10) || null,
-  watchlistSymbols: ["BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT"],
+  watchlistSymbols: ["BTCINR", "ETHINR", "SOLINR", "BNBINR"],
   watchlistData: {},
   ws: null,
+  _wsFailures: 0,
+  _watchlistBusy: false,
 
   async apiFetch(url, options = {}) {
     const res = await fetch(url, {
@@ -45,22 +47,26 @@ window.NiyamPortal = {
     if (el) el.style.display = "none";
   },
 
-  fmtUsd(val, signed = false) {
+  fmtInr(val, signed = false) {
     const n = Number(val || 0);
-    const abs = Math.abs(n).toLocaleString("en-US", {
+    const abs = Math.abs(n).toLocaleString("en-IN", {
       minimumFractionDigits: 2,
       maximumFractionDigits: 2,
     });
     if (signed) {
-      return (n >= 0 ? "+$" : "-$") + abs;
+      return (n >= 0 ? "+₹" : "-₹") + abs;
     }
-    return (n < 0 ? "-$" : "$") + abs;
+    return (n < 0 ? "-₹" : "₹") + abs;
+  },
+
+  fmtUsd(val, signed = false) {
+    return this.fmtInr(val, signed);
   },
 
   fmtPrice(val) {
     const n = Number(val || 0);
-    return n.toLocaleString("en-US", {
-      minimumFractionDigits: 2,
+    return n.toLocaleString("en-IN", {
+      minimumFractionDigits: n >= 100 ? 2 : 2,
       maximumFractionDigits: n < 10 ? 4 : 2,
     });
   },
@@ -148,23 +154,28 @@ window.NiyamPortal = {
   },
 
   async refreshMarketWatch() {
+    if (this._watchlistBusy) return;
+    this._watchlistBusy = true;
     try {
-      const results = await Promise.all(
-        this.watchlistSymbols.map((sym) => this.apiFetch(`/api/market/ticker/${sym}`).catch(() => null))
-      );
-      results.forEach((t) => {
+      const res = await this.apiFetch("/api/market/watchlist");
+      const tickers = (res && res.tickers) || {};
+      Object.values(tickers).forEach((t) => {
         if (t && t.symbol) {
           this.watchlistData[t.symbol] = t;
         }
       });
-      const btc = this.watchlistData["BTCUSDT"];
-      const eth = this.watchlistData["ETHUSDT"];
+      const btc = this.watchlistData["BTCINR"];
+      const eth = this.watchlistData["ETHINR"];
       const hdrBtc = document.getElementById("hdrBtcPrice");
       const hdrEth = document.getElementById("hdrEthPrice");
-      if (btc && hdrBtc) hdrBtc.textContent = "$" + this.fmtPrice(btc.markPrice);
-      if (eth && hdrEth) hdrEth.textContent = "$" + this.fmtPrice(eth.markPrice);
+      if (btc && hdrBtc) hdrBtc.textContent = "₹" + this.fmtPrice(btc.markPrice);
+      if (eth && hdrEth) hdrEth.textContent = "₹" + this.fmtPrice(eth.markPrice);
       this.renderMarketWatch();
-    } catch (_) {}
+      window.dispatchEvent(new CustomEvent("niyam:marketTick", { detail: tickers }));
+    } catch (_) {
+    } finally {
+      this._watchlistBusy = false;
+    }
   },
 
   renderMarketWatch() {
@@ -173,28 +184,33 @@ window.NiyamPortal = {
     const searchEl = document.getElementById("mwSearchInput");
     const q = (searchEl ? searchEl.value : "").trim().toUpperCase();
     const active = this.getActiveAccount();
-    const activeSym = active && active.bot_config ? active.bot_config.symbol : "BTCUSDT";
+    const activeSym = active && active.bot_config ? active.bot_config.symbol : "BTCINR";
 
     const filtered = this.watchlistSymbols.filter((s) => !q || s.includes(q));
     listEl.innerHTML = filtered
       .map((sym) => {
         const t = this.watchlistData[sym];
         const mark = t ? Number(t.markPrice || 0) : 0;
-        const high = t ? Number(t.highPrice || mark) : mark;
-        const low = t ? Number(t.lowPrice || mark) : mark;
-        const mid = (high + low) / 2.0;
-        const deltaPct = mid > 0 ? ((mark - mid) / mid) * 100.0 : 0.0;
+        const deltaPct =
+          t && t.priceChangePercent !== undefined
+            ? Number(t.priceChangePercent)
+            : (() => {
+                const high = t ? Number(t.highPrice || mark) : mark;
+                const low = t ? Number(t.lowPrice || mark) : mark;
+                const mid = (high + low) / 2.0;
+                return mid > 0 ? ((mark - mid) / mid) * 100.0 : 0.0;
+              })();
         const isUp = deltaPct >= 0;
         const isActive = sym === activeSym;
         return `
           <div class="mw-row ${isActive ? "active-sym" : ""}" onclick="NiyamPortal.onMarketWatchSelect('${sym}')">
             <div>
               <div class="mw-sym-name ${isActive ? "text-blue" : ""}">${sym}</div>
-              <div class="mw-sym-exch">NIYAM PERP</div>
+              <div class="mw-sym-exch">NIYAM INR</div>
             </div>
             <div class="mw-price-col" style="text-align:right;">
               <div class="num ${isUp ? "text-green" : "text-red"}" style="font-weight:600; font-size:12px;">
-                ${mark > 0 ? this.fmtPrice(mark) : "--"}
+                ${mark > 0 ? "₹" + this.fmtPrice(mark) : "--"}
               </div>
               <div class="num" style="font-size:10px; color:#9B9B9B;">
                 ${isUp ? "+" : ""}${deltaPct.toFixed(2)}%
@@ -247,20 +263,34 @@ window.NiyamPortal = {
   },
 
   connectWebSocket() {
+    if (this._wsFailures >= 2) return;
     const proto = window.location.protocol === "https:" ? "wss" : "ws";
-    const ws = new WebSocket(`${proto}://${window.location.host}/ws`);
-    ws.onmessage = (evt) => {
-      try {
-        const msg = JSON.parse(evt.data);
-        if (msg.type === "bot_tick") {
-          window.dispatchEvent(new CustomEvent("niyam:botTick", { detail: msg }));
+    try {
+      const ws = new WebSocket(`${proto}://${window.location.host}/ws`);
+      ws.onopen = () => {
+        this._wsFailures = 0;
+      };
+      ws.onmessage = (evt) => {
+        try {
+          const msg = JSON.parse(evt.data);
+          if (msg.type === "bot_tick") {
+            window.dispatchEvent(new CustomEvent("niyam:botTick", { detail: msg }));
+          }
+        } catch (_) {}
+      };
+      ws.onerror = () => {
+        this._wsFailures += 1;
+      };
+      ws.onclose = () => {
+        this._wsFailures += 1;
+        if (this._wsFailures < 2) {
+          setTimeout(() => this.connectWebSocket(), 3000);
         }
-      } catch (_) {}
-    };
-    ws.onclose = () => {
-      setTimeout(() => this.connectWebSocket(), 4000);
-    };
-    this.ws = ws;
+      };
+      this.ws = ws;
+    } catch (_) {
+      this._wsFailures = 2;
+    }
   },
 
   async lockNow() {
@@ -271,11 +301,6 @@ window.NiyamPortal = {
   async logoutNow() {
     await fetch("/api/auth/logout", { method: "POST" });
     localStorage.removeItem("niyam_active_account_id");
-    window.location.href = "/login?step=login";
-  },
-
-  async logoutNow() {
-    await this.apiFetch("/api/auth/logout", { method: "POST" });
     window.location.href = "/login?step=login";
   },
 
@@ -324,9 +349,11 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   if (document.getElementById("navActiveLabel")) {
     try {
-      await NiyamPortal.loadAccounts();
-      await NiyamPortal.refreshMarketWatch();
-      setInterval(() => NiyamPortal.refreshMarketWatch(), 5000);
+      await Promise.all([
+        NiyamPortal.loadAccounts(),
+        NiyamPortal.refreshMarketWatch(),
+      ]);
+      setInterval(() => NiyamPortal.refreshMarketWatch(), 1500);
       NiyamPortal.connectWebSocket();
       window.dispatchEvent(new CustomEvent("niyam:ready"));
     } catch (_) {}

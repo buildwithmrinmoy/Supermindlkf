@@ -1,10 +1,9 @@
-"""APScheduler periodic orchestrator & shared Redis market data refresher."""
+"""APScheduler periodic orchestrator & zero-latency live Niyam market feed."""
 
 import asyncio
 import logging
-import math
 import time
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from sqlalchemy import select
@@ -14,131 +13,236 @@ from app.config import get_settings
 from app.database import AsyncSessionLocal
 from app.engine.executor import run_account_cycle
 from app.models import AccountRuntimeState, BotConfig, TradingAccount
-from app.services.niyam_client import NiyamClient
+from app.services.niyam_client import NiyamAPIError, NiyamClient
 from app.services.redis_cache import redis_cache
 
 logger = logging.getLogger(__name__)
 
+WATCHLIST_INR_SYMBOLS = ["BTCINR", "ETHINR", "SOLINR", "BNBINR"]
+
 
 class MarketFeedService:
-    """Fetches public Niyam ticker & klines once per symbol and caches in Redis."""
+    """Fetches real-time Niyam ticker & klines and serves via stale-while-revalidate cache."""
+
+    TICKER_FRESH_SEC = 1.5
+    TICKER_CACHE_TTL_SEC = 60
+    KLINES_FRESH_SEC = 5.0
+    KLINES_CACHE_TTL_SEC = 120
 
     def __init__(self, niyam: NiyamClient) -> None:
         self.niyam = niyam
-        # Synthetic anchor used ONLY if external Niyam market API is unreachable during offline dev
-        self._offline_anchors: Dict[str, float] = {
-            "BTCUSDT": 94200.0,
-            "ETHUSDT": 3420.0,
-            "SOLUSDT": 192.5,
-            "BNBUSDT": 685.0,
+        self._inflight_tickers: Dict[str, asyncio.Task] = {}
+        self._inflight_klines: Dict[str, asyncio.Task] = {}
+
+    @staticmethod
+    def _parse_ticker_payload(symbol: str, raw: Any) -> Dict[str, Any]:
+        data = raw.get("data", raw) if isinstance(raw, dict) else {}
+        mark = float(
+            data.get("c")
+            or data.get("markPrice")
+            or data.get("lastPrice")
+            or data.get("price")
+            or 0
+        )
+        if mark <= 0:
+            raise NiyamAPIError(502, f"Empty live price from Niyam for {symbol}", payload=raw)
+        high = float(data.get("h") or data.get("highPrice") or mark)
+        low = float(data.get("l") or data.get("lowPrice") or mark)
+        open_p = float(data.get("o") or data.get("openPrice") or mark)
+        change = float(data.get("p") or data.get("priceChange") or (mark - open_p))
+        change_pct = float(
+            data.get("P")
+            or data.get("priceChangePercent")
+            or (((mark - open_p) / open_p) * 100.0 if open_p > 0 else 0.0)
+        )
+        return {
+            "symbol": symbol,
+            "pair": data.get("ps") or symbol,
+            "currency": "INR" if symbol.upper().endswith("INR") else "USDT",
+            "markPrice": mark,
+            "lastPrice": mark,
+            "openPrice": open_p,
+            "highPrice": high,
+            "lowPrice": low,
+            "priceChange": change,
+            "priceChangePercent": change_pct,
+            "fundingRate": float(data.get("fundingRate") or 0.0),
+            "source": "niyam_live",
+            "fetched_at": time.time(),
         }
+
+    async def _fetch_and_cache_ticker(self, symbol: str) -> Dict[str, Any]:
+        raw = await self.niyam.get_ticker_24hr(symbol)
+        normalized = self._parse_ticker_payload(symbol, raw)
+        await redis_cache.set_json(
+            f"mkt:ticker:{symbol}", normalized, ttl_seconds=self.TICKER_CACHE_TTL_SEC
+        )
+        await redis_cache.append_price_sample(symbol, normalized["markPrice"])
+        return normalized
+
+    def _schedule_ticker_refresh(self, symbol: str) -> None:
+        existing = self._inflight_tickers.get(symbol)
+        if existing and not existing.done():
+            return
+
+        async def _job():
+            try:
+                await self._fetch_and_cache_ticker(symbol)
+            except Exception as exc:
+                logger.debug("Background ticker refresh failed for %s: %s", symbol, exc)
+
+        task = asyncio.create_task(_job())
+        self._inflight_tickers[symbol] = task
 
     async def get_ticker_cached(self, symbol: str) -> Dict[str, Any]:
-        cache_key = f"mkt:ticker:{symbol}"
-        cached = await redis_cache.get_json(cache_key)
-        if cached is not None:
+        sym = symbol.upper()
+        cached = await redis_cache.get_json(f"mkt:ticker:{sym}")
+        if isinstance(cached, dict) and float(cached.get("markPrice") or 0) > 0:
+            age = time.time() - float(cached.get("fetched_at") or 0)
+            if age >= self.TICKER_FRESH_SEC:
+                self._schedule_ticker_refresh(sym)
             return cached
 
-        try:
-            raw = await self.niyam.get_ticker_24hr(symbol)
-            data = raw.get("data", raw) if isinstance(raw, dict) else {}
-            mark = float(data.get("markPrice") or data.get("lastPrice") or data.get("price") or 0)
-            if mark > 0:
-                normalized = {
-                    "symbol": symbol,
-                    "markPrice": mark,
-                    "lastPrice": float(data.get("lastPrice") or mark),
-                    "highPrice": float(data.get("highPrice") or mark * 1.015),
-                    "lowPrice": float(data.get("lowPrice") or mark * 0.985),
-                    "fundingRate": float(data.get("fundingRate") or 0.0),
-                    "source": "niyam_live",
-                }
-                await redis_cache.set_json(cache_key, normalized, ttl_seconds=3)
-                await redis_cache.append_price_sample(symbol, mark)
-                return normalized
-        except Exception as exc:
-            logger.debug("Live ticker fetch failed for %s (%s); using cached/offline feed.", symbol, exc)
+        existing = self._inflight_tickers.get(sym)
+        if existing and not existing.done():
+            await existing
+            after = await redis_cache.get_json(f"mkt:ticker:{sym}")
+            if isinstance(after, dict):
+                return after
 
-        # Deterministic offline dev fallback when external API cannot be reached
-        base = self._offline_anchors.get(symbol, 100.0)
-        t = time.time()
-        wave = math.sin(t / 19.0) * 0.0045 + math.cos(t / 47.0) * 0.0025
-        price = round(base * (1.0 + wave), 4)
-        fallback = {
-            "symbol": symbol,
-            "markPrice": price,
-            "lastPrice": price,
-            "highPrice": round(base * 1.022, 4),
-            "lowPrice": round(base * 0.978, 4),
-            "fundingRate": 0.00008,
-            "source": "offline_fallback",
-        }
-        await redis_cache.set_json(cache_key, fallback, ttl_seconds=3)
-        await redis_cache.append_price_sample(symbol, price)
-        return fallback
+        return await self._fetch_and_cache_ticker(sym)
+
+    async def get_watchlist_cached(
+        self, symbols: Optional[List[str]] = None
+    ) -> Dict[str, Dict[str, Any]]:
+        targets = [s.upper() for s in (symbols or WATCHLIST_INR_SYMBOLS)]
+        results = await asyncio.gather(
+            *(self.get_ticker_cached(s) for s in targets),
+            return_exceptions=True,
+        )
+        out: Dict[str, Dict[str, Any]] = {}
+        for sym, res in zip(targets, results):
+            if isinstance(res, dict):
+                out[sym] = res
+        return out
+
+    async def get_usd_inr_rate(self) -> Optional[float]:
+        """Derive live USD->INR ratio directly from Niyam BTCINR / BTCUSDT (zero fake rates)."""
+        cached = await redis_cache.get_json("mkt:fx:usdinr")
+        if isinstance(cached, dict) and float(cached.get("rate") or 0) > 0:
+            if time.time() - float(cached.get("fetched_at") or 0) < 30.0:
+                return float(cached["rate"])
+
+        try:
+            inr_t, usd_t = await asyncio.gather(
+                self.get_ticker_cached("BTCINR"),
+                self.get_ticker_cached("BTCUSDT"),
+            )
+            p_inr = float(inr_t.get("markPrice") or 0)
+            p_usd = float(usd_t.get("markPrice") or 0)
+            if p_inr > 0 and p_usd > 0:
+                rate = p_inr / p_usd
+                await redis_cache.set_json(
+                    "mkt:fx:usdinr",
+                    {"rate": rate, "fetched_at": time.time()},
+                    ttl_seconds=120,
+                )
+                return rate
+        except Exception as exc:
+            logger.debug("Live USD/INR derivation failed: %s", exc)
+        return float(cached["rate"]) if isinstance(cached, dict) and cached.get("rate") else None
+
+    @staticmethod
+    def _parse_klines_payload(symbol: str, raw: Any) -> List[Dict[str, Any]]:
+        rows = raw.get("data", raw) if isinstance(raw, dict) else raw
+        candles: List[Dict[str, Any]] = []
+        if isinstance(rows, list):
+            for row in rows:
+                if isinstance(row, dict):
+                    raw_t = int(
+                        row.get("startTime")
+                        or row.get("openTime")
+                        or row.get("time")
+                        or 0
+                    )
+                    candles.append(
+                        {
+                            "time": raw_t // 1000 if raw_t > 10**11 else raw_t,
+                            "open": float(row.get("open")),
+                            "high": float(row.get("high")),
+                            "low": float(row.get("low")),
+                            "close": float(row.get("close")),
+                        }
+                    )
+                elif isinstance(row, list) and len(row) >= 5:
+                    ts = int(row[0])
+                    candles.append(
+                        {
+                            "time": ts // 1000 if ts > 10**11 else ts,
+                            "open": float(row[1]),
+                            "high": float(row[2]),
+                            "low": float(row[3]),
+                            "close": float(row[4]),
+                        }
+                    )
+        if not candles:
+            raise NiyamAPIError(502, f"Empty live klines from Niyam for {symbol}", payload=raw)
+        candles.sort(key=lambda c: c["time"])
+        return candles
+
+    async def _fetch_and_cache_klines(
+        self, symbol: str, interval: str = "1m", limit: int = 80
+    ) -> List[Dict[str, Any]]:
+        raw = await self.niyam.get_klines(symbol, interval=interval, limit=limit)
+        candles = self._parse_klines_payload(symbol, raw)
+        existing_prices = await redis_cache.get_price_samples(symbol)
+        if len(existing_prices) < 21:
+            await redis_cache.seed_price_samples(symbol, [c["close"] for c in candles])
+        await redis_cache.set_json(
+            f"mkt:klines:{symbol}:{interval}",
+            {"candles": candles, "fetched_at": time.time()},
+            ttl_seconds=self.KLINES_CACHE_TTL_SEC,
+        )
+        return candles
+
+    def _schedule_klines_refresh(self, symbol: str, interval: str, limit: int) -> None:
+        key = f"{symbol}:{interval}"
+        existing = self._inflight_klines.get(key)
+        if existing and not existing.done():
+            return
+
+        async def _job():
+            try:
+                await self._fetch_and_cache_klines(symbol, interval=interval, limit=limit)
+            except Exception as exc:
+                logger.debug("Background klines refresh failed for %s: %s", symbol, exc)
+
+        self._inflight_klines[key] = asyncio.create_task(_job())
 
     async def get_klines_cached(
         self, symbol: str, interval: str = "1m", limit: int = 80
     ) -> List[Dict[str, Any]]:
-        cache_key = f"mkt:klines:{symbol}:{interval}"
+        sym = symbol.upper()
+        cache_key = f"mkt:klines:{sym}:{interval}"
         cached = await redis_cache.get_json(cache_key)
-        if cached is not None:
-            return cached
+        if isinstance(cached, dict) and isinstance(cached.get("candles"), list) and cached["candles"]:
+            age = time.time() - float(cached.get("fetched_at") or 0)
+            if age >= self.KLINES_FRESH_SEC:
+                self._schedule_klines_refresh(sym, interval, limit)
+            return cached["candles"]
 
-        candles: List[Dict[str, Any]] = []
+        return await self._fetch_and_cache_klines(sym, interval=interval, limit=limit)
+
+    async def prewarm(self) -> None:
+        """Warm TCP/TLS connection pool and cache all default INR watchlist tickers & BTCINR klines."""
         try:
-            raw = await self.niyam.get_klines(symbol, interval=interval, limit=limit)
-            rows = raw.get("data", raw) if isinstance(raw, dict) else raw
-            if isinstance(rows, list) and len(rows) > 0:
-                for row in rows:
-                    if isinstance(row, dict):
-                        candles.append(
-                            {
-                                "time": int(row.get("openTime") or row.get("time") or 0) // 1000
-                                if int(row.get("openTime") or row.get("time") or 0) > 10**11
-                                else int(row.get("openTime") or row.get("time") or 0),
-                                "open": float(row.get("open")),
-                                "high": float(row.get("high")),
-                                "low": float(row.get("low")),
-                                "close": float(row.get("close")),
-                            }
-                        )
-                    elif isinstance(row, list) and len(row) >= 5:
-                        ts = int(row[0])
-                        candles.append(
-                            {
-                                "time": ts // 1000 if ts > 10**11 else ts,
-                                "open": float(row[1]),
-                                "high": float(row[2]),
-                                "low": float(row[3]),
-                                "close": float(row[4]),
-                            }
-                        )
+            await asyncio.gather(
+                *(self.get_ticker_cached(s) for s in WATCHLIST_INR_SYMBOLS),
+                self.get_klines_cached("BTCINR", interval="1m", limit=80),
+                return_exceptions=True,
+            )
         except Exception as exc:
-            logger.debug("Live klines fetch failed for %s (%s); building fallback candles.", symbol, exc)
-
-        if not candles:
-            base = self._offline_anchors.get(symbol, 100.0)
-            now_sec = int(time.time()) // 60 * 60
-            prev = base * 0.994
-            for i in range(limit):
-                ts = now_sec - (limit - i) * 60
-                delta = math.sin(i / 4.5) * (base * 0.0018) + math.cos(i / 11.0) * (base * 0.0009)
-                close = round(prev + delta, 4)
-                high = round(max(prev, close) + base * 0.0008, 4)
-                low = round(min(prev, close) - base * 0.0008, 4)
-                candles.append(
-                    {"time": ts, "open": round(prev, 4), "high": high, "low": low, "close": close}
-                )
-                prev = close
-
-        # Warm up price ring buffer if empty
-        existing_prices = await redis_cache.get_price_samples(symbol)
-        if len(existing_prices) < 21 and candles:
-            await redis_cache.seed_price_samples(symbol, [c["close"] for c in candles])
-
-        await redis_cache.set_json(cache_key, candles, ttl_seconds=15)
-        return candles
+            logger.debug("Prewarm failed: %s", exc)
 
 
 class BotSchedulerService:
@@ -170,6 +274,7 @@ class BotSchedulerService:
         settings = get_settings()
         if not settings.BOT_SCHEDULER_ENABLED or self._running:
             return
+        asyncio.create_task(self.market.prewarm())
         self.scheduler.add_job(
             self.run_tick,
             "interval",
@@ -210,24 +315,32 @@ class BotSchedulerService:
             if not enabled_accounts:
                 return
 
-            # Deduplicate public market data fetches across all 12-20 accounts
             symbols = sorted({a.bot_config.symbol for a in enabled_accounts if a.bot_config})
             tickers: Dict[str, Dict[str, Any]] = {}
             prices_by_sym: Dict[str, List[float]] = {}
 
-            for sym in symbols:
-                await self.market.get_klines_cached(sym)
-                tickers[sym] = await self.market.get_ticker_cached(sym)
-                prices_by_sym[sym] = await redis_cache.get_price_samples(sym)
+            async def _fetch_sym(sym: str) -> None:
+                try:
+                    _, tick = await asyncio.gather(
+                        self.market.get_klines_cached(sym),
+                        self.market.get_ticker_cached(sym),
+                    )
+                    tickers[sym] = tick
+                    prices_by_sym[sym] = await redis_cache.get_price_samples(sym)
+                except Exception as exc:
+                    logger.warning("Skipping cycle for %s; live API unavailable: %s", sym, exc)
 
-            # Evaluate each enabled account with per-account Redis lock
+            await asyncio.gather(*(_fetch_sym(s) for s in symbols))
+
             events: List[Dict[str, Any]] = []
             for acct in enabled_accounts:
+                cfg = acct.bot_config
+                if not cfg or cfg.symbol not in tickers:
+                    continue
                 locked = await redis_cache.acquire_account_lock(acct.id, ttl_ms=12000)
                 if not locked:
                     continue
                 try:
-                    cfg = acct.bot_config
                     rt = acct.runtime_state
                     if rt is None:
                         rt = AccountRuntimeState(account_id=acct.id)

@@ -8,7 +8,7 @@
     Hi, <span id="kiteGreetingAcct" style="font-weight:500;">Trader</span>
   </div>
   <div class="num" style="font-size:12px; color:#9B9B9B;">
-    Stage 1–4 Engine · <span id="kiteHdrSymbol" style="color:#444444; font-weight:600;">BTCUSDT</span>
+    Stage 1–4 Engine · <span id="kiteHdrSymbol" style="color:#444444; font-weight:600;">BTCINR</span>
   </div>
 </div>
 
@@ -20,22 +20,22 @@
     <div style="display:grid; grid-template-columns:1fr 1fr; gap:16px;">
       <div class="card">
         <div style="font-size:13px; color:#666666; font-weight:500; margin-bottom:12px; display:flex; justify-content:space-between;">
-          <span>Equity &amp; Margin</span>
-          <span class="pill pill-blue">NIYAM PERP</span>
+          <span>Equity &amp; Margin (INR)</span>
+          <span class="pill pill-blue">NIYAM INR</span>
         </div>
         <div style="display:flex; align-items:center; justify-content:space-between; gap:16px;">
           <div>
-            <div id="dashBalance" class="num" style="font-size:28px; font-weight:400; color:#444444; letter-spacing:-0.02em;">$0.00</div>
+            <div id="dashBalance" class="num" style="font-size:28px; font-weight:400; color:#444444; letter-spacing:-0.02em;">₹0.00</div>
             <div style="font-size:11px; color:#9B9B9B;">Margin available</div>
           </div>
           <div style="border-left:1px solid #EEEEEE; padding-left:16px; font-size:12px;">
             <div style="display:flex; justify-content:space-between; gap:18px; margin-bottom:4px;">
               <span class="text-muted">Margins used</span>
-              <span id="dashMarginSub" class="num" style="font-weight:600;">$0.00</span>
+              <span id="dashMarginSub" class="num" style="font-weight:600;">₹0.00</span>
             </div>
             <div style="display:flex; justify-content:space-between; gap:18px;">
               <span class="text-muted">Unrealized PnL</span>
-              <span id="dashUnrealized" class="num" style="font-weight:600;">$0.00</span>
+              <span id="dashUnrealized" class="num" style="font-weight:600;">₹0.00</span>
             </div>
             <div id="dashOpenCount" style="font-size:11px; color:#9B9B9B; margin-top:4px;" class="num">0 open positions</div>
           </div>
@@ -49,7 +49,7 @@
         </div>
         <div style="display:flex; align-items:center; justify-content:space-between; gap:16px;">
           <div>
-            <div id="dash7dNet" class="num" style="font-size:28px; font-weight:400; letter-spacing:-0.02em;">$0.00</div>
+            <div id="dash7dNet" class="num" style="font-size:28px; font-weight:400; letter-spacing:-0.02em;">₹0.00</div>
             <div id="dashWinRate" class="num" style="font-size:11px; color:#9B9B9B;">Win Rate: 0.0%</div>
           </div>
           <div style="border-left:1px solid #EEEEEE; padding-left:16px; font-size:12px;">
@@ -71,9 +71,9 @@
       <div class="card-header">
         <div>
           <div style="display:flex; align-items:center; gap:10px;">
-            <h2 id="chartSymbolTitle" class="card-title num">BTCUSDT</h2>
-            <span id="chartMarkPrice" style="font-size:15px; font-weight:600;" class="num">$0.00</span>
-            <span id="chartFeedSource" class="pill pill-neutral">Cached</span>
+            <h2 id="chartSymbolTitle" class="card-title num">BTCINR</h2>
+            <span id="chartMarkPrice" style="font-size:15px; font-weight:600;" class="num">₹0.00</span>
+            <span id="chartFeedSource" class="pill pill-neutral">Live API</span>
           </div>
           <div id="chartMetaSub" class="card-subtitle num">24h High: -- · 24h Low: -- · Funding: --</div>
         </div>
@@ -128,7 +128,7 @@
         <div class="card-header">
           <div>
             <h3 class="card-title">Margin Allocation</h3>
-            <div class="card-subtitle">Free USDT vs. active position margin</div>
+            <div class="card-subtitle">Free INR vs. active position margin</div>
           </div>
         </div>
         <div style="height:210px;">
@@ -171,12 +171,12 @@
 
         <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
           <div class="form-group">
-            <label for="cfgSymbol" class="form-label">Symbol</label>
+            <label for="cfgSymbol" class="form-label">Symbol (INR)</label>
             <select id="cfgSymbol" class="form-select">
-              <option value="BTCUSDT">BTCUSDT</option>
-              <option value="ETHUSDT">ETHUSDT</option>
-              <option value="SOLUSDT">SOLUSDT</option>
-              <option value="BNBUSDT">BNBUSDT</option>
+              <option value="BTCINR">BTCINR</option>
+              <option value="ETHINR">ETHINR</option>
+              <option value="SOLINR">SOLINR</option>
+              <option value="BNBINR">BNBINR</option>
             </select>
           </div>
           <div class="form-group">
@@ -297,7 +297,7 @@
 
   async function refreshPriceChart(overrideSym = null) {
     const acct = NiyamPortal.getActiveAccount();
-    const sym = overrideSym || document.getElementById("cfgSymbol").value || (acct && acct.bot_config.symbol) || "BTCUSDT";
+    const sym = overrideSym || document.getElementById("cfgSymbol").value || (acct && acct.bot_config.symbol) || "BTCINR";
     const klines = await NiyamPortal.apiFetch(`/api/market/klines/${sym}?interval=1m&limit=80`);
     const showEma = document.getElementById("toggleEmaOverlay").checked;
     document.getElementById("chartSymbolTitle").textContent = sym;
@@ -316,18 +316,18 @@
     document.getElementById("kiteGreetingAcct").textContent = a.label;
     document.getElementById("kiteHdrSymbol").textContent = a.symbol;
 
-    // Top balance & margin blocks
-    document.getElementById("dashBalance").textContent = NiyamPortal.fmtUsd(a.balance_usdt);
-    document.getElementById("dashMarginSub").textContent = NiyamPortal.fmtUsd(a.allocated_margin);
+    // Top balance & margin blocks (INR)
+    document.getElementById("dashBalance").textContent = NiyamPortal.fmtInr(a.balance_usdt);
+    document.getElementById("dashMarginSub").textContent = NiyamPortal.fmtInr(a.allocated_margin);
 
     const uEl = document.getElementById("dashUnrealized");
-    uEl.textContent = NiyamPortal.fmtUsd(a.unrealized_pnl, true);
+    uEl.textContent = NiyamPortal.fmtInr(a.unrealized_pnl, true);
     uEl.className = `num ${a.unrealized_pnl >= 0 ? "text-green" : "text-red"}`;
     document.getElementById("dashOpenCount").textContent = `${data.open_positions.length} open position(s)`;
 
     const nEl = document.getElementById("dash7dNet");
     const net7d = data.kpis_7d.net_pnl || 0;
-    nEl.textContent = NiyamPortal.fmtUsd(net7d, true);
+    nEl.textContent = NiyamPortal.fmtInr(net7d, true);
     nEl.className = `num ${net7d >= 0 ? "text-green" : "text-red"}`;
     document.getElementById("dashWinRate").textContent = `Win Rate: ${data.kpis_7d.win_rate_pct}% (${data.kpis_7d.total_trades} trades)`;
 
@@ -335,13 +335,12 @@
     document.getElementById("dashCooldown").textContent =
       a.cooldown_remaining > 0 ? `${a.cooldown_remaining}s left` : `Ready (${a.cooldown_seconds}s)`;
 
-    // Chart header
+    // Chart header (INR)
     document.getElementById("chartSymbolTitle").textContent = a.symbol;
-    document.getElementById("chartMarkPrice").textContent = "$" + NiyamPortal.fmtPrice(data.ticker.markPrice);
-    document.getElementById("chartFeedSource").textContent =
-      data.ticker.source === "niyam_live" ? "Niyam Live" : "Redis Cached";
+    document.getElementById("chartMarkPrice").textContent = "₹" + NiyamPortal.fmtPrice(data.ticker.markPrice);
+    document.getElementById("chartFeedSource").textContent = "Niyam Live";
     document.getElementById("chartMetaSub").textContent =
-      `24h High: $${NiyamPortal.fmtPrice(data.ticker.highPrice)} · 24h Low: $${NiyamPortal.fmtPrice(data.ticker.lowPrice)} · Funding: ${(Number(data.ticker.fundingRate || 0) * 100).toFixed(4)}%`;
+      `24h High: ₹${NiyamPortal.fmtPrice(data.ticker.highPrice)} · 24h Low: ₹${NiyamPortal.fmtPrice(data.ticker.lowPrice)} · Funding: ${(Number(data.ticker.fundingRate || 0) * 100).toFixed(4)}%`;
 
     // Stage 1 breakdown
     document.getElementById("s1ReasonText").textContent = `Reason: ${s1.reason}`;
@@ -354,7 +353,7 @@
     document.getElementById("mSpread").textContent =
       ind.spread_pct !== null ? `${ind.spread_pct >= 0 ? "+" : ""}${ind.spread_pct.toFixed(3)}%` : "--";
     document.getElementById("mEmas").textContent =
-      ind.ema_9 ? `EMA9 ${NiyamPortal.fmtPrice(ind.ema_9)} / EMA21 ${NiyamPortal.fmtPrice(ind.ema_21)}` : "Warm-up < 21";
+      ind.ema_9 ? `EMA9 ₹${NiyamPortal.fmtPrice(ind.ema_9)} / EMA21 ₹${NiyamPortal.fmtPrice(ind.ema_21)}` : "Warm-up < 21";
     document.getElementById("mRsi").textContent = ind.rsi_14 !== null ? ind.rsi_14.toFixed(1) : "--";
     document.getElementById("mRange").textContent = ind.range_r !== null ? ind.range_r.toFixed(2) : "--";
     document.getElementById("mFunding").textContent = `${(Number(ind.funding_rate || 0) * 100).toFixed(4)}%`;
@@ -362,7 +361,14 @@
     // Sync Right Ticket
     document.getElementById("cfgAcctSubtitle").textContent = `${a.label} (${a.api_key_masked})`;
     document.getElementById("cfgPreset").value = a.preset_name;
-    document.getElementById("cfgSymbol").value = a.symbol;
+    const symSel = document.getElementById("cfgSymbol");
+    if (!Array.from(symSel.options).some((o) => o.value === a.symbol)) {
+      const opt = document.createElement("option");
+      opt.value = a.symbol;
+      opt.textContent = a.symbol;
+      symSel.appendChild(opt);
+    }
+    symSel.value = a.symbol;
     document.getElementById("cfgQty").value = a.order_quantity;
     document.getElementById("cfgLeverage").value = a.leverage;
     document.getElementById("cfgLeverageVal").textContent = a.leverage + "x";
@@ -387,7 +393,12 @@
 
     DashboardCharts.renderAllocationDonut("dashAllocDonut", data.allocation_slices);
     DashboardCharts.render7DayPnlBar("dash7dBar", data.daily_pnl_7d);
-    await refreshPriceChart();
+    if (data.klines) {
+      const showEma = document.getElementById("toggleEmaOverlay").checked;
+      DashboardCharts.updatePriceChart(data.klines, showEma);
+    } else {
+      await refreshPriceChart();
+    }
   }
 
   async function saveBotConfig(enableOverride = null) {
@@ -444,7 +455,7 @@
         body: JSON.stringify({ account_id: acctId, symbol: sym, side, quantity: qty, leverage: lev }),
       });
       fb.style.color = "#4CAF50";
-      fb.textContent = `Opened ${res.side} @ $${NiyamPortal.fmtPrice(res.entry_price)}`;
+      fb.textContent = `Opened ${res.side} @ ₹${NiyamPortal.fmtPrice(res.entry_price)}`;
       await loadDashboard();
     } catch (err) {
       fb.style.color = "#DF514C";
@@ -468,8 +479,17 @@
 
   window.addEventListener("niyam:ready", async () => {
     DashboardCharts.initPriceChart("lwPriceChart");
-    await loadPresets();
-    await loadDashboard();
+    await Promise.all([loadPresets(), loadDashboard()]);
+  });
+  window.addEventListener("niyam:marketTick", (e) => {
+    const tickers = e.detail || {};
+    const sym = document.getElementById("chartSymbolTitle")?.textContent;
+    const t = sym && tickers[sym];
+    if (t && t.markPrice) {
+      document.getElementById("chartMarkPrice").textContent = "₹" + NiyamPortal.fmtPrice(t.markPrice);
+      document.getElementById("chartMetaSub").textContent =
+        `24h High: ₹${NiyamPortal.fmtPrice(t.highPrice)} · 24h Low: ₹${NiyamPortal.fmtPrice(t.lowPrice)} · Funding: ${(Number(t.fundingRate || 0) * 100).toFixed(4)}%`;
+    }
   });
   window.addEventListener("niyam:accountChanged", loadDashboard);
   window.addEventListener("niyam:botTick", loadDashboard);

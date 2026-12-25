@@ -1,7 +1,8 @@
+import asyncio
 import time
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import and_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -9,10 +10,11 @@ from sqlalchemy.orm import selectinload
 from app.database import get_db
 from app.dependencies import require_pin_unlocked
 from app.engine.executor import close_trade_position, compute_stage3_metrics
-from app.engine.strategy import evaluate_stage1
+from app.engine.strategy import compute_ema_series, evaluate_stage1
 from app.models import AccountRuntimeState, Trade, TradingAccount, User
 from app.schemas import ClosePositionRequest
 from app.services.analytics import compute_analytics_overview
+from app.services.niyam_client import NiyamAPIError
 from app.services.redis_cache import redis_cache
 from app.services.scheduler import bot_scheduler
 
@@ -47,13 +49,44 @@ async def get_dashboard_summary(
         active_acct = accts[0]
     cfg = active_acct.bot_config
     rt = active_acct.runtime_state
-    symbol = cfg.symbol if cfg else "BTCUSDT"
+    symbol = cfg.symbol if cfg else "BTCINR"
 
-    klines = await bot_scheduler.market.get_klines_cached(symbol)
-    ticker = await bot_scheduler.market.get_ticker_cached(symbol)
+    try:
+        klines, ticker = await asyncio.gather(
+            bot_scheduler.market.get_klines_cached(symbol),
+            bot_scheduler.market.get_ticker_cached(symbol),
+        )
+    except NiyamAPIError as exc:
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=exc.message) from exc
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Live market data unavailable: {exc}",
+        ) from exc
+
     prices = await redis_cache.get_price_samples(symbol)
     if len(prices) < 21 and klines:
         prices = [c["close"] for c in klines]
+
+    closes = [c["close"] for c in klines]
+    ema9_series = compute_ema_series(closes, 9)
+    ema21_series = compute_ema_series(closes, 21)
+    klines_payload = {
+        "symbol": symbol,
+        "currency": "INR" if symbol.upper().endswith("INR") else "USDT",
+        "interval": "1m",
+        "candles": klines,
+        "ema_9": [
+            {"time": klines[i]["time"], "value": round(ema9_series[i], 4)}
+            for i in range(len(klines))
+            if ema9_series[i] is not None
+        ],
+        "ema_21": [
+            {"time": klines[i]["time"], "value": round(ema21_series[i], 4)}
+            for i in range(len(klines))
+            if ema21_series[i] is not None
+        ],
+    }
 
     stage1 = evaluate_stage1(
         symbol=symbol,
@@ -118,8 +151,8 @@ async def get_dashboard_summary(
         )
 
     avail_bal = float(active_acct.cached_balance_usdt)
-    free_usdt = max(0.0, avail_bal - total_margin_used)
-    allocation_slices = [{"label": "Available USDT", "value": round(free_usdt, 2)}] + [
+    free_inr = max(0.0, avail_bal - total_margin_used)
+    allocation_slices = [{"label": "Available INR", "value": round(free_inr, 2)}] + [
         {"label": sym, "value": round(val, 2)} for sym, val in allocation_by_symbol.items()
     ]
 
@@ -154,6 +187,7 @@ async def get_dashboard_summary(
             "preset_name": cfg.preset_name if cfg else "BALANCED_MOMENTUM",
         },
         "ticker": ticker,
+        "klines": klines_payload,
         "stage1": stage1.to_api_dict(),
         "open_positions": open_positions_out,
         "allocation_slices": allocation_slices,

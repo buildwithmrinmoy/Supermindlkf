@@ -85,8 +85,8 @@ async def answer_status_query(
             )
             lines.append(
                 f"{acct_lookup.get(t.account_id)} · {t.symbol} {t.side}: "
-                f"Unrealized ${m.pnl_unrealized:+.2f} (ROE {m.roe_pct:+.2f}%), "
-                f"Fee Hurdle ${m.f_threshold:.2f}, Net Est ${m.pnl_net_est:+.2f}"
+                f"Unrealized ₹{m.pnl_unrealized:+,.2f} (ROE {m.roe_pct:+.2f}%), "
+                f"Fee Hurdle ₹{m.f_threshold:,.2f}, Net Est ₹{m.pnl_net_est:+,.2f}"
             )
         return "\n".join(lines)
 
@@ -102,13 +102,13 @@ async def answer_status_query(
             else None
         )
         top_str = (
-            f" Top account: {top_acct['label']} (${top_acct['net_pnl']:+.2f})."
+            f" Top account: {top_acct['label']} (₹{top_acct['net_pnl']:+,.2f})."
             if top_acct
             else ""
         )
         return (
-            f"7D Combined ({len(accts)} accounts): Net PnL ${kpis['net_pnl']:+.2f} "
-            f"(Gross ${kpis['gross_pnl']:+.2f}, Fees ${kpis['total_fees']:.2f}), "
+            f"7D Combined ({len(accts)} accounts): Net PnL ₹{kpis['net_pnl']:+,.2f} "
+            f"(Gross ₹{kpis['gross_pnl']:+,.2f}, Fees ₹{kpis['total_fees']:,.2f}), "
             f"Win Rate {kpis['win_rate_pct']:.1f}% across {kpis['total_trades']} closed trades, "
             f"Profit Factor {kpis['profit_factor']:.2f}.{top_str}"
         )

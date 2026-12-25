@@ -58,12 +58,12 @@
           <td style="font-weight:600;">${NiyamPortal.escapeHtml(p.account_label)}</td>
           <td>${p.symbol} <span class="pill ${p.side === "LONG" ? "pill-blue" : "pill-orange"}">${p.side}</span></td>
           <td class="num">${p.quantity} · ${p.leverage}x</td>
-          <td class="num">$${NiyamPortal.fmtPrice(p.entry_price)} → $${NiyamPortal.fmtPrice(p.mark_price)}</td>
-          <td class="num">${NiyamPortal.fmtUsd(p.margin_used)}</td>
-          <td class="num ${p.pnl_unrealized >= 0 ? "text-green" : "text-red"}" style="font-weight:600;">${NiyamPortal.fmtUsd(p.pnl_unrealized, true)}</td>
+          <td class="num">₹${NiyamPortal.fmtPrice(p.entry_price)} → ₹${NiyamPortal.fmtPrice(p.mark_price)}</td>
+          <td class="num">${NiyamPortal.fmtInr(p.margin_used)}</td>
+          <td class="num ${p.pnl_unrealized >= 0 ? "text-green" : "text-red"}" style="font-weight:600;">${NiyamPortal.fmtInr(p.pnl_unrealized, true)}</td>
           <td class="num ${p.roe_pct >= 0 ? "text-green" : "text-red"}">${p.roe_pct >= 0 ? "+" : ""}${p.roe_pct.toFixed(2)}%</td>
-          <td class="num">$${p.f_threshold.toFixed(4)} (${p.fee_hurdle_progress_pct}%)</td>
-          <td class="num ${p.pnl_net_est >= 0 ? "text-green" : "text-red"}">${NiyamPortal.fmtUsd(p.pnl_net_est, true)}</td>
+          <td class="num">₹${p.f_threshold.toFixed(2)} (${p.fee_hurdle_progress_pct}%)</td>
+          <td class="num ${p.pnl_net_est >= 0 ? "text-green" : "text-red"}">${NiyamPortal.fmtInr(p.pnl_net_est, true)}</td>
           <td style="text-align:right;">
             <button class="btn btn-kite btn-sm" onclick="closePosition(${p.account_id}, ${p.trade_id})">Exit</button>
           </td>

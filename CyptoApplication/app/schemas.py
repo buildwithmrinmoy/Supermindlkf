@@ -28,7 +28,7 @@ class AccountCreateRequest(BaseModel):
     label: str = Field(..., min_length=2, max_length=80)
     api_key: str = Field(..., min_length=8)
     api_secret: str = Field(..., min_length=8)
-    cached_balance_usdt: float = Field(default=10000.0, ge=0.0)
+    cached_balance_usdt: float = Field(default=0.0, ge=0.0)
 
 
 class AccountUpdateRequest(BaseModel):
@@ -41,7 +41,7 @@ class AccountUpdateRequest(BaseModel):
 
 class BotConfigUpdateRequest(BaseModel):
     preset_name: Optional[str] = None
-    symbol: str = Field(default="BTCUSDT", min_length=4, max_length=24)
+    symbol: str = Field(default="BTCINR", min_length=4, max_length=24)
     leverage: int = Field(default=5, ge=1, le=50)
     order_quantity: float = Field(default=0.01, gt=0.0)
     cooldown_seconds: int = Field(default=30, ge=0, le=3600)

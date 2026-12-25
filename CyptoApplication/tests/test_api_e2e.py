@@ -59,7 +59,42 @@ def client():
             sched_mod.AsyncSessionLocal = orig_maker
 
 
-def test_full_auth_pin_multi_account_analytics_and_cycle(client: TestClient):
+def test_full_auth_pin_multi_account_analytics_and_cycle(client: TestClient, monkeypatch):
+    # Mock Niyam API with live-format INR responses (no fake internal anchors)
+    from app.services.scheduler import bot_scheduler
+
+    async def fake_ticker(symbol: str):
+        base = {"BTCINR": 4888343.0, "ETHINR": 156554.0, "SOLINR": 6068.0, "BNBINR": 46079.0}.get(symbol, 4888343.0)
+        return {
+            "data": {
+                "s": symbol,
+                "ps": symbol.replace("INR", "USDT"),
+                "c": str(base),
+                "h": str(base * 1.015),
+                "l": str(base * 0.985),
+                "o": str(base * 0.995),
+                "p": str(base * 0.005),
+                "P": "0.50",
+            }
+        }
+
+    async def fake_klines(symbol: str, interval: str = "1m", limit: int = 80, **_kw):
+        base = 4885000.0
+        now_ms = 1798198320000
+        return [
+            {
+                "startTime": str(now_ms + i * 60000),
+                "open": str(base + i * 100),
+                "high": str(base + i * 100 + 300),
+                "low": str(base + i * 100 - 200),
+                "close": str(base + i * 100 + 50),
+            }
+            for i in range(30)
+        ]
+
+    monkeypatch.setattr(bot_scheduler.niyam, "get_ticker_24hr", fake_ticker)
+    monkeypatch.setattr(bot_scheduler.niyam, "get_klines", fake_klines)
+
     # 1. Protected API returns 401 before login
     assert client.get("/api/accounts").status_code == 401
 
@@ -96,10 +131,19 @@ def test_full_auth_pin_multi_account_analytics_and_cycle(client: TestClient):
     )
     assert res_second.status_code == 400
 
-    # 6. Fetch Dashboard Summary & Analytics Bar Graph data
+    # 6. Fetch Watchlist, Dashboard Summary (with inline klines) & Analytics
+    res_wl = client.get("/api/market/watchlist")
+    assert res_wl.status_code == 200
+    wl = res_wl.json()
+    assert wl["currency"] == "INR"
+    assert "BTCINR" in wl["tickers"]
+    assert wl["tickers"]["BTCINR"]["markPrice"] == 4888343.0
+
     res_dash = client.get(f"/api/dashboard/summary?account_id={acct1_id}")
     assert res_dash.status_code == 200
-    assert "stage1" in res_dash.json()
+    dash = res_dash.json()
+    assert "stage1" in dash
+    assert "klines" in dash and len(dash["klines"]["candles"]) == 30
 
     res_anl = client.get("/api/analytics/overview?account_id=all&period=30D")
     assert res_anl.status_code == 200
@@ -114,7 +158,7 @@ def test_full_auth_pin_multi_account_analytics_and_cycle(client: TestClient):
 
     res_order = client.post(
         "/api/bot/manual-order",
-        json={"account_id": acct1_id, "symbol": "BTCUSDT", "side": "LONG", "quantity": 0.01},
+        json={"account_id": acct1_id, "symbol": "BTCINR", "side": "LONG", "quantity": 0.01},
     )
     assert res_order.status_code == 200
     trade_id = res_order.json()["trade_id"]
@@ -264,3 +308,11 @@ def test_outbound_ip_cache_and_connection_verification(client: TestClient, monke
     assert b3["public_api_ok"] is True
     assert b3["signed_api_ok"] is True
     assert b3["error_type"] == "NONE"
+
+    # 3. Zero fake fallback: cold-cache ticker fails with 502 when Niyam API is unreachable
+    async def broken_ticker(_symbol: str):
+        raise NiyamAPIError(503, "Niyam exchange unreachable")
+
+    monkeypatch.setattr(bot_scheduler.niyam, "get_ticker_24hr", broken_ticker)
+    bad_tick = client.get("/api/market/ticker/XRPUSDT")
+    assert bad_tick.status_code == 502
