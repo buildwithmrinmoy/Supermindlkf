@@ -3,7 +3,7 @@
 
 {% block content %}
 <!-- Kite-Style Greeting & Active Account Header -->
-<div style="display:flex; align-items:baseline; justify-content:space-between; border-bottom:1px solid #E5E5E5; padding-bottom:12px; margin-bottom:18px;">
+<div style="display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; gap:8px; border-bottom:1px solid #E5E5E5; padding-bottom:12px; margin-bottom:18px;">
   <div style="font-size:20px; font-weight:400; color:#444444;">
     Hi, <span id="kiteGreetingAcct" style="font-weight:500;">Trader</span>
   </div>
@@ -14,21 +14,21 @@
 
 <div class="dashboard-grid">
   <!-- LEFT MAIN WORKSPACE -->
-  <div style="display:flex; flex-direction:column; gap:16px;">
+  <div style="display:flex; flex-direction:column; gap:16px; min-width:0;">
 
     <!-- Kite Equity & Margin Overview Row (2 Signature Blocks) -->
-    <div style="display:grid; grid-template-columns:1fr 1fr; gap:16px;">
+    <div class="dash-summary-grid">
       <div class="card">
-        <div style="font-size:13px; color:#666666; font-weight:500; margin-bottom:12px; display:flex; justify-content:space-between;">
+        <div style="font-size:13px; color:#666666; font-weight:500; margin-bottom:12px; display:flex; justify-content:space-between; gap:8px;">
           <span>Equity &amp; Margin (INR)</span>
           <span class="pill pill-blue">NIYAM INR</span>
         </div>
-        <div style="display:flex; align-items:center; justify-content:space-between; gap:16px;">
+        <div class="dash-card-split">
           <div>
-            <div id="dashBalance" class="num" style="font-size:28px; font-weight:400; color:#444444; letter-spacing:-0.02em;">₹0.00</div>
+            <div id="dashBalance" class="num" style="font-size:26px; font-weight:400; color:#444444; letter-spacing:-0.02em;">₹0.00</div>
             <div style="font-size:11px; color:#9B9B9B;">Margin available</div>
           </div>
-          <div style="border-left:1px solid #EEEEEE; padding-left:16px; font-size:12px;">
+          <div class="dash-card-sub">
             <div style="display:flex; justify-content:space-between; gap:18px; margin-bottom:4px;">
               <span class="text-muted">Margins used</span>
               <span id="dashMarginSub" class="num" style="font-weight:600;">₹0.00</span>
@@ -43,16 +43,16 @@
       </div>
 
       <div class="card">
-        <div style="font-size:13px; color:#666666; font-weight:500; margin-bottom:12px; display:flex; justify-content:space-between;">
+        <div style="font-size:13px; color:#666666; font-weight:500; margin-bottom:12px; display:flex; justify-content:space-between; gap:8px;">
           <span>7D Performance &amp; Risk Guards</span>
           <a href="/analytics" style="font-size:11px; color:#4184F3; text-decoration:none; font-weight:600;">Console →</a>
         </div>
-        <div style="display:flex; align-items:center; justify-content:space-between; gap:16px;">
+        <div class="dash-card-split">
           <div>
-            <div id="dash7dNet" class="num" style="font-size:28px; font-weight:400; letter-spacing:-0.02em;">₹0.00</div>
+            <div id="dash7dNet" class="num" style="font-size:26px; font-weight:400; letter-spacing:-0.02em;">₹0.00</div>
             <div id="dashWinRate" class="num" style="font-size:11px; color:#9B9B9B;">Win Rate: 0.0%</div>
           </div>
-          <div style="border-left:1px solid #EEEEEE; padding-left:16px; font-size:12px;">
+          <div class="dash-card-sub">
             <div style="display:flex; justify-content:space-between; gap:18px; margin-bottom:4px;">
               <span class="text-muted">Loss Breaker</span>
               <span id="dashCircuit" class="num" style="font-weight:600;">0 / 3</span>
@@ -98,7 +98,7 @@
         </div>
       </div>
 
-      <div style="display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:10px;">
+      <div class="stage1-metrics-grid">
         <div style="background:#FAFAFA; border:1px solid #EEEEEE; border-radius:3px; padding:10px 12px;">
           <div style="font-size:11px; color:#9B9B9B; font-weight:500;">Factor A · EMA Spread (2 pts)</div>
           <div id="mSpread" style="font-size:15px; font-weight:600; margin:4px 0 2px;" class="num">--%</div>

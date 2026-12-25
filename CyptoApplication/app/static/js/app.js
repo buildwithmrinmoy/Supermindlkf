@@ -181,11 +181,30 @@ window.NiyamPortal = {
 
   renderMarketWatch() {
     const listEl = document.getElementById("mwList");
-    if (!listEl) return;
+    const mobileBar = document.getElementById("mobileTickerBar");
     const searchEl = document.getElementById("mwSearchInput");
     const q = (searchEl ? searchEl.value : "").trim().toUpperCase();
     const active = this.getActiveAccount();
     const activeSym = active && active.bot_config ? active.bot_config.symbol : "BTCINR";
+
+    if (mobileBar) {
+      mobileBar.innerHTML = this.watchlistSymbols
+        .map((sym) => {
+          const t = this.watchlistData[sym];
+          const mark = t ? Number(t.markPrice || 0) : 0;
+          const deltaPct = t && t.priceChangePercent !== undefined ? Number(t.priceChangePercent) : 0;
+          const isUp = deltaPct >= 0;
+          return `
+            <div class="mobile-tick-chip ${sym === activeSym ? "active" : ""}" onclick="NiyamPortal.onMarketWatchSelect('${sym}')">
+              <span style="font-weight:600;">${sym.replace("INR", "")}</span>
+              <span class="num ${isUp ? "text-green" : "text-red"}" style="font-weight:600;">${mark > 0 ? "₹" + this.fmtPrice(mark) : "--"}</span>
+            </div>
+          `;
+        })
+        .join("");
+    }
+
+    if (!listEl) return;
 
     const filtered = this.watchlistSymbols.filter((s) => !q || s.includes(q));
     listEl.innerHTML = filtered

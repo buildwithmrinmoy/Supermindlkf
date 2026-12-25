@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Exo+2:ital,wght@0,700;1,700;1,800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/static/css/zerodha.css?v=3" />
+  <link rel="stylesheet" href="/static/css/zerodha.css?v=4" />
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
   <script src="https://unpkg.com/lightweight-charts@4.2.1/dist/lightweight-charts.standalone.production.js"></script>
 </head>
@@ -85,6 +85,7 @@
   </header>
 
   <!-- ZERODHA KITE TWO-PANE SHELL -->
+  <div id="mobileTickerBar" class="mobile-ticker-bar"></div>
   <div class="kite-shell">
     <!-- Persistent Left MarketWatch Sidebar -->
     <aside class="kite-marketwatch">
@@ -144,7 +145,7 @@
     </form>
   </aside>
 
-  <script src="/static/js/app.js?v=3"></script>
+  <script src="/static/js/app.js?v=4"></script>
   {% block scripts %}{% endblock %}
 </body>
 </html>
