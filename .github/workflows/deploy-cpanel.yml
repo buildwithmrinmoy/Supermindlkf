@@ -34,28 +34,41 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Deploy to cPanel over SSH
-        uses: appleboy/ssh-action@v1.2.0
-        with:
-          host: ${{ secrets.CPANEL_HOST }}
-          port: ${{ secrets.CPANEL_PORT || '22' }}
-          username: ${{ secrets.CPANEL_USER }}
-          key: ${{ secrets.CPANEL_SSH_KEY }}
-          script: |
-            set -e
-            APP_ROOT="${{ secrets.CPANEL_APP_ROOT }}"
-            if [ -z "$APP_ROOT" ]; then
-              APP_ROOT="$HOME/trading"
-            fi
+        env:
+          SSH_HOST: ${{ secrets.CPANEL_HOST }}
+          SSH_PORT: ${{ secrets.CPANEL_PORT }}
+          SSH_USER: ${{ secrets.CPANEL_USER }}
+          SSH_KEY: ${{ secrets.CPANEL_SSH_KEY }}
+          APP_ROOT: ${{ secrets.CPANEL_APP_ROOT }}
+          PIP_BIN: ${{ secrets.CPANEL_PIP_BIN }}
+        run: |
+          set -euo pipefail
+          PORT="${SSH_PORT:-22}"
+          TARGET_ROOT="${APP_ROOT:-/home/$SSH_USER/trading}"
 
-            cd "$APP_ROOT"
-            git fetch origin main
-            git reset --hard origin/main
+          mkdir -p ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
 
-            cd "$APP_ROOT/CyptoApplication"
-            if [ -n "${{ secrets.CPANEL_PIP_BIN }}" ] && [ -x "${{ secrets.CPANEL_PIP_BIN }}" ]; then
-              "${{ secrets.CPANEL_PIP_BIN }}" install --no-cache-dir -r requirements.txt
-            fi
+          ssh -i ~/.ssh/deploy_key -p "$PORT" \
+            -o StrictHostKeyChecking=no \
+            -o IdentitiesOnly=yes \
+            -o ConnectTimeout=15 \
+            "$SSH_USER@$SSH_HOST" bash -s -- "$TARGET_ROOT" "$PIP_BIN" << 'EOF'
+          set -euo pipefail
+          TARGET_ROOT="$1"
+          PIP_BIN="${2:-}"
 
-            mkdir -p tmp
-            touch tmp/restart.txt
-            echo "Deployed $(git rev-parse --short HEAD) and triggered Passenger restart."
+          cd "$TARGET_ROOT"
+          git fetch origin main
+          git reset --hard origin/main
+
+          cd "$TARGET_ROOT/CyptoApplication"
+          if [ -n "$PIP_BIN" ] && [ -x "$PIP_BIN" ]; then
+            "$PIP_BIN" install --no-cache-dir -r requirements.txt
+          fi
+
+          mkdir -p tmp
+          touch tmp/restart.txt
+          echo "Deployed $(git rev-parse --short HEAD) and triggered Passenger restart."
+          EOF
