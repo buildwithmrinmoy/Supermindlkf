@@ -20,6 +20,7 @@ from app.services.currency import quote_currency, quote_to_inr
 from app.services.niyam_client import NiyamAPIError
 from app.services.redis_cache import redis_cache
 from app.services.scheduler import bot_scheduler
+from app.services.signal_explainer import explain_stage1
 from app.services.trading_errors import EXCHANGE_FAILURES, to_http_error
 
 router = APIRouter(prefix="/api", tags=["positions-dashboard"])
@@ -228,7 +229,14 @@ async def get_dashboard_summary(
         "usd_inr": usd_inr,
         "contract": spec.to_public_dict() if spec else None,
         "klines": klines_payload,
-        "stage1": stage1.to_api_dict(),
+        "stage1": {
+            **stage1.to_api_dict(),
+            "explained": explain_stage1(
+                stage1,
+                funding_known=ticker.get("fundingRate") is not None,
+                range_known=bool(ticker.get("highPrice") and ticker.get("lowPrice")),
+            ),
+        },
         "open_positions": open_positions_out,
         "allocation_slices": allocation_slices,
         "daily_pnl_7d": analytics_7d["daily_pnl_bars"],

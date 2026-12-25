@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Dashboard · Supermindlkf{% endblock %}
+{% block title %}Dashboard · SuperMind LKF{% endblock %}
 
 {% block content %}
 <!-- Kite-Style Greeting & Active Account Header -->
@@ -8,7 +8,7 @@
     Hi, <span id="kiteGreetingAcct" style="font-weight:500;">Trader</span>
   </div>
   <div class="num" style="font-size:12px; color:#9B9B9B;">
-    Stage 1–4 Engine · <span id="kiteHdrSymbol" style="color:#444444; font-weight:600;">BTCINR</span>
+    Bot scrip · <span id="kiteHdrSymbol" style="color:#444444; font-weight:600;">BTCINR</span>
   </div>
 </div>
 
@@ -54,11 +54,11 @@
           </div>
           <div class="dash-card-sub">
             <div style="display:flex; justify-content:space-between; gap:18px; margin-bottom:4px;">
-              <span class="text-muted">Loss Breaker</span>
+              <span class="text-muted">Losses in a row</span>
               <span id="dashCircuit" class="num" style="font-weight:600;">0 / 3</span>
             </div>
             <div style="display:flex; justify-content:space-between; gap:18px;">
-              <span class="text-muted">Cooldown</span>
+              <span class="text-muted">Wait after trade</span>
               <span id="dashCooldown" class="num" style="font-weight:600;">Ready</span>
             </div>
           </div>
@@ -92,41 +92,21 @@
       <div class="field-hint">Times are in IST. Indicators here are for viewing only and do not change the bot's strategy.</div>
     </div>
 
-    <!-- Stage 1 Strategy Score Breakdown Card -->
+    <!-- Bot Signal Score: points per factor for the bot's scrip -->
     <div class="card">
       <div class="card-header">
         <div>
-          <h3 class="card-title">Stage 1 Strategy Score Breakdown</h3>
-          <div id="s1ReasonText" class="card-subtitle num">Waiting for cycle evaluation</div>
+          <h3 class="card-title">Bot Signal Score · <span id="s1Symbol">--</span> <button type="button" class="help-btn" data-help="score" aria-label="What is the Bot Signal Score?">?</button></h3>
+          <div id="s1ReasonText" class="card-subtitle">Waiting for prices</div>
         </div>
-        <div style="display:flex; align-items:center; gap:8px;">
-          <span id="s1ScorePill" class="pill pill-neutral num">LONG 0/5 · SHORT 0/5</span>
-          <span id="s1DecisionPill" class="pill pill-neutral">HOLD</span>
-        </div>
+        <span id="s1DecisionPill" class="pill pill-neutral">HOLD</span>
       </div>
-
-      <div class="stage1-metrics-grid">
-        <div style="background:#FAFAFA; border:1px solid #EEEEEE; border-radius:3px; padding:10px 12px;">
-          <div style="font-size:11px; color:#9B9B9B; font-weight:500;">Factor A · EMA Spread (2 pts)</div>
-          <div id="mSpread" style="font-size:15px; font-weight:600; margin:4px 0 2px;" class="num">--%</div>
-          <div id="mEmas" style="font-size:11px; color:#9B9B9B;" class="num">EMA9 -- / EMA21 --</div>
-        </div>
-        <div style="background:#FAFAFA; border:1px solid #EEEEEE; border-radius:3px; padding:10px 12px;">
-          <div style="font-size:11px; color:#9B9B9B; font-weight:500;">Factor B · RSI-14 (1 pt)</div>
-          <div id="mRsi" style="font-size:15px; font-weight:600; margin:4px 0 2px;" class="num">--</div>
-          <div style="font-size:11px; color:#9B9B9B;">45–68 L · 32–55 S</div>
-        </div>
-        <div style="background:#FAFAFA; border:1px solid #EEEEEE; border-radius:3px; padding:10px 12px;">
-          <div style="font-size:11px; color:#9B9B9B; font-weight:500;">Factor C1 · 24h Range R (1 pt)</div>
-          <div id="mRange" style="font-size:15px; font-weight:600; margin:4px 0 2px;" class="num">--</div>
-          <div style="font-size:11px; color:#9B9B9B;">Guard: 0.15 – 0.85</div>
-        </div>
-        <div style="background:#FAFAFA; border:1px solid #EEEEEE; border-radius:3px; padding:10px 12px;">
-          <div style="font-size:11px; color:#9B9B9B; font-weight:500;">Factor C2 · Funding (1 pt)</div>
-          <div id="mFunding" style="font-size:15px; font-weight:600; margin:4px 0 2px;" class="num">--</div>
-          <div style="font-size:11px; color:#9B9B9B;">Threshold: ±0.02%</div>
-        </div>
+      <div class="score-totals num">
+        <div>Buy <strong id="s1Long">0</strong> of 5 <span id="s1LongDots" class="score-dots" aria-hidden="true"></span></div>
+        <div>Sell <strong id="s1Short">0</strong> of 5 <span id="s1ShortDots" class="score-dots" aria-hidden="true"></span></div>
+        <div class="text-muted">4 of 5 needed to trade</div>
       </div>
+      <div id="s1Factors" class="stage1-metrics-grid"></div>
     </div>
 
     <!-- Bottom Row: Portfolio Allocation Donut + 7-Day Net PnL Bar Graph -->
@@ -164,7 +144,7 @@
     <div class="card kite-order-ticket">
       <div class="card-header">
         <div>
-          <h3 class="card-title">Bot Order &amp; Strategy Ticket</h3>
+          <h3 class="card-title">Bot Settings</h3>
           <div id="cfgAcctSubtitle" class="card-subtitle">Active account settings</div>
         </div>
         <span id="cfgStatusBadge" class="pill pill-neutral">IDLE</span>
@@ -172,7 +152,7 @@
 
       <form id="botConfigForm">
         <div class="form-group">
-          <label for="cfgPreset" class="form-label">Strategy Preset Template</label>
+          <label for="cfgPreset" class="form-label">Strategy preset</label>
           <select id="cfgPreset" class="form-select"></select>
         </div>
 
@@ -200,27 +180,27 @@
 
         <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
           <div class="form-group">
-            <label for="cfgCooldown" class="form-label">Cooldown (sec)</label>
+            <div class="label-row"><label for="cfgCooldown" class="form-label">Wait after trade (sec)</label><button type="button" class="help-btn" data-help="cooldown" aria-label="What is wait after trade?">?</button></div>
             <input id="cfgCooldown" type="number" min="0" max="3600" class="form-control num" value="30" />
           </div>
           <div class="form-group">
-            <label for="cfgLmax" class="form-label">Max Consec. Losses</label>
+            <div class="label-row"><label for="cfgLmax" class="form-label">Max losses in a row</label><button type="button" class="help-btn" data-help="losses" aria-label="What is max losses in a row?">?</button></div>
             <input id="cfgLmax" type="number" min="1" max="20" class="form-control num" value="3" />
           </div>
         </div>
 
         <div class="form-group">
-          <label class="form-label">Stage 4 Exit Mode</label>
+          <div class="label-row"><span class="form-label">Exit mode</span><button type="button" class="help-btn" data-help="exit" aria-label="What is exit mode?">?</button></div>
           <div class="seg-toggle">
             <button type="button" class="seg-btn active" data-exit="TAKE_PROFIT_ONLY">Take-Profit Only</button>
-            <button type="button" class="seg-btn" data-exit="SYMMETRIC_BRACKET">Symmetric Bracket</button>
+            <button type="button" class="seg-btn" data-exit="SYMMETRIC_BRACKET">Profit + Stop Loss</button>
           </div>
         </div>
 
         <div class="form-group" style="display:flex; align-items:center; justify-content:space-between; background:#FAFAFA; padding:9px 10px; border-radius:3px; border:1px solid #EEEEEE;">
           <div>
-            <div style="font-size:12px; font-weight:600;">Dry-Run Mode</div>
-            <div style="font-size:10px; color:#9B9B9B;">Log triggers without live API orders</div>
+            <div class="label-row"><label for="cfgDryRun" style="font-size:12px; font-weight:600;">Dry-Run Mode</label><button type="button" class="help-btn" data-help="dryrun" aria-label="What is dry-run mode?">?</button></div>
+            <div style="font-size:10px; color:#9B9B9B;">Live prices, no real money</div>
           </div>
           <input id="cfgDryRun" type="checkbox" checked style="width:16px; height:16px; accent-color:#4184F3;" />
         </div>
@@ -238,7 +218,7 @@
     <div class="card">
       <div class="card-header" style="margin-bottom:10px;">
         <div>
-          <h3 class="card-title">Manual Order Execution</h3>
+          <h3 class="card-title">Manual Order</h3>
           <div class="card-subtitle">Opens a window to review the order first</div>
         </div>
       </div>
@@ -246,15 +226,15 @@
         <button type="button" class="btn btn-primary" onclick="openTicketOrder('LONG')">Buy Long</button>
         <button type="button" class="btn btn-kite" onclick="openTicketOrder('SHORT')">Sell Short</button>
       </div>
-      <button type="button" class="btn btn-outline btn-sm btn-block" onclick="runOneCycle()">Run 1 Pipeline Cycle Now</button>
+      <button type="button" class="btn btn-outline btn-sm btn-block" onclick="runOneCycle()">Run bot check once</button>
     </div>
   </div>
 </div>
 {% endblock %}
 
 {% block scripts %}
-<script src="/static/js/price_chart.js?v=6"></script>
-<script src="/static/js/charts_dashboard.js?v=6"></script>
+<script src="/static/js/price_chart.js?v=7"></script>
+<script src="/static/js/charts_dashboard.js?v=7"></script>
 <script>
   const $ = (id) => document.getElementById(id);
   const tone = (v) => (v >= 0 ? "text-green" : "text-red");
@@ -449,19 +429,40 @@
 
   function renderStage1(s1) {
     const ind = s1.indicators || {};
-    $("s1ReasonText").textContent = `Reason: ${s1.reason}`;
-    $("s1ScorePill").textContent = `LONG ${s1.scores.long}/5 · SHORT ${s1.scores.short}/5`;
+    const why = s1.explained;
+    const symbol = s1.symbol;
+    const dots = (n) => Array.from({ length: why.max }, (_, i) => `<i class="${i < n ? "on" : ""}"></i>`).join("");
+    $("s1Symbol").textContent = symbol;
+    $("s1ReasonText").textContent = why.reason_text;
+    $("s1Long").textContent = s1.scores.long;
+    $("s1Short").textContent = s1.scores.short;
+    $("s1LongDots").innerHTML = dots(s1.scores.long);
+    $("s1ShortDots").innerHTML = dots(s1.scores.short);
     const decPill = $("s1DecisionPill");
-    decPill.textContent = s1.decision;
+    decPill.textContent = { LONG: "BUY", SHORT: "SELL", HOLD: "HOLD · no trade" }[s1.decision];
     decPill.className =
       s1.decision === "LONG" ? "pill pill-green" : s1.decision === "SHORT" ? "pill pill-red" : "pill pill-neutral";
-    $("mSpread").textContent =
-      ind.spread_pct !== null ? `${ind.spread_pct >= 0 ? "+" : ""}${ind.spread_pct.toFixed(3)}%` : "--";
-    $("mEmas").textContent =
-      ind.ema_9 ? `EMA9 ₹${NiyamPortal.fmtPrice(ind.ema_9)} / EMA21 ₹${NiyamPortal.fmtPrice(ind.ema_21)}` : "Warm-up < 21";
-    $("mRsi").textContent = ind.rsi_14 !== null ? ind.rsi_14.toFixed(1) : "--";
-    $("mRange").textContent = ind.range_r !== null ? ind.range_r.toFixed(2) : "--";
-    $("mFunding").textContent = fundingText(currentSummary.ticker.fundingRate);
+
+    const price = (v) => "₹" + NiyamPortal.fmtPrice(v, symbol);
+    const has = (v) => v !== null && v !== undefined;
+    const values = {
+      trend: has(ind.spread_pct) ? `${ind.spread_pct >= 0 ? "+" : ""}${ind.spread_pct.toFixed(3)}%` : "--",
+      momentum: has(ind.rsi_14) ? `RSI ${ind.rsi_14.toFixed(1)}` : "--",
+      range: has(ind.range_r) ? `${Math.round(ind.range_r * 100)}% of range` : "--",
+      funding: fundingText(currentSummary.ticker.fundingRate),
+    };
+    $("s1Factors").innerHTML = why.factors
+      .map(
+        (f) => `
+      <div class="score-factor">
+        <div class="score-name">${f.name} <span class="text-muted">max ${f.max}</span></div>
+        <div class="score-value num">${values[f.key]}</div>
+        <div class="score-points num">Buy ${f.long} · Sell ${f.short}</div>
+        <div class="score-note">${f.note}</div>
+        ${f.key === "trend" && has(ind.ema_9) ? `<div class="score-note num">EMA 9 ${price(ind.ema_9)}<br />EMA 21 ${price(ind.ema_21)}</div>` : ""}
+      </div>`
+      )
+      .join("");
   }
 
   async function loadDashboard() {
@@ -590,9 +591,11 @@
       if (!ok) return;
     }
     try {
-      const res = await NiyamPortal.apiFetch(`/api/bot/${NiyamPortal.activeAccountId}/run-once`, { method: "POST" });
-      feedback(`Cycle result: ${res.action} (${res.stage1.reason})`);
+      await NiyamPortal.apiFetch(`/api/bot/${NiyamPortal.activeAccountId}/run-once`, { method: "POST" });
+      await NiyamPortal.loadAccounts();
       await loadDashboard();
+      const text = NiyamPortal.accounts.find((a) => a.id === NiyamPortal.activeAccountId).runtime_state.last_reason_text;
+      feedback(`Bot check done. ${text}`);
     } catch (err) {
       feedback(err.message, "error");
     }

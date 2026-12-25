@@ -27,6 +27,7 @@ from app.services.manual_order import prepare_manual_order
 from app.services.niyam_client import position_symbol
 from app.services.presets import PRESET_BY_ID, STRATEGY_PRESETS
 from app.services.redis_cache import redis_cache
+from app.services.signal_explainer import reason_text
 from app.services.scheduler import bot_scheduler
 from app.services.trading_errors import EXCHANGE_FAILURES, to_http_error
 
@@ -408,6 +409,7 @@ async def get_recent_signals(
                 "symbol": s.symbol,
                 "decision": s.decision,
                 "reason": s.reason,
+                "reason_text": reason_text(s.reason),
                 "s_long": s.s_long,
                 "s_short": s.s_short,
                 "block_long": s.block_long,

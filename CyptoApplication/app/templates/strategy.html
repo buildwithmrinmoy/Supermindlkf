@@ -1,23 +1,23 @@
 {% extends "base.html" %}
-{% block title %}Strategy Bot Fleet · Niyam Kite{% endblock %}
+{% block title %}Strategy Bot · SuperMind LKF{% endblock %}
 
 {% block content %}
 <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; border-bottom:1px solid #E5E5E5; padding-bottom:12px; margin-bottom:16px;">
   <div>
-    <h1 style="margin:0; font-size:18px; font-weight:500; color:#444444;">Strategy Bot Fleet Matrix</h1>
-    <div style="font-size:11px; color:#9B9B9B;">4-Stage Niyam Pipeline status, circuit breakers, and live Stage 1 signal telemetry across all accounts</div>
+    <h1 style="margin:0; font-size:18px; font-weight:500; color:#444444;">Strategy Bot</h1>
+    <div style="font-size:11px; color:#9B9B9B;">Bot status, loss limits and recent signals for your account</div>
   </div>
   <div style="display:flex; flex-wrap:wrap; gap:8px;">
     <button class="btn btn-primary btn-sm" onclick="bulkAction('START_ALL')">Start All Bots</button>
     <button class="btn btn-kite btn-sm" onclick="bulkAction('STOP_ALL')">Stop All Bots</button>
     <button class="btn btn-outline btn-sm" onclick="bulkAction('FORCE_DRY_RUN')">Force All Dry-Run</button>
-    <button class="btn btn-outline btn-sm" onclick="bulkAction('RESET_CIRCUIT_BREAKERS')">Reset All L_consecutive</button>
+    <button class="btn btn-outline btn-sm" onclick="bulkAction('RESET_CIRCUIT_BREAKERS')">Reset loss counter</button>
   </div>
 </div>
 
 <div class="card" style="margin-bottom:16px;">
   <div class="card-header">
-    <h3 class="card-title">Per-Account Bot Matrix</h3>
+    <h3 class="card-title">Bot status</h3>
   </div>
   <div class="table-wrap">
     <table class="data-table">
@@ -27,8 +27,8 @@
           <th>Symbol · Lev</th>
           <th>Preset</th>
           <th>Exit Mode</th>
-          <th>Loss Breaker</th>
-          <th>Last Stage 1 Decision</th>
+          <th>Losses in a row</th>
+          <th>Last decision</th>
           <th>State</th>
           <th style="text-align:right;">Controls</th>
         </tr>
@@ -41,8 +41,8 @@
 <div class="card">
   <div class="card-header">
     <div>
-      <h3 class="card-title">Recent Stage 1 Pipeline Signals</h3>
-      <div class="card-subtitle">Latest 40 indicator evaluations across the fleet</div>
+      <h3 class="card-title">Recent bot signals</h3>
+      <div class="card-subtitle">Latest 40 checks. A side needs 4 of 5 points to trade</div>
     </div>
     <button class="btn btn-outline btn-sm" onclick="loadSignals()">Refresh</button>
   </div>
@@ -54,11 +54,11 @@
           <th>Symbol</th>
           <th>Decision</th>
           <th>Reason</th>
-          <th>Scores (L / S)</th>
+          <th>Points (buy / sell)</th>
           <th>Price</th>
-          <th>Spread %</th>
+          <th>EMA spread</th>
           <th>RSI-14</th>
-          <th>Range R</th>
+          <th>24h range</th>
         </tr>
       </thead>
       <tbody id="signalsBody"></tbody>
@@ -81,10 +81,10 @@
         <tr>
           <td style="font-weight:600;">${NiyamPortal.escapeHtml(a.label)}</td>
           <td class="num">${c.symbol} · ${c.leverage}x (Q=${c.order_quantity})</td>
-          <td style="font-size:11px;">${c.preset_name}</td>
-          <td style="font-size:11px;">${c.exit_mode}</td>
+          <td style="font-size:11px;">${c.preset_name.replaceAll("_", " ").toLowerCase()}</td>
+          <td style="font-size:11px;">${c.exit_mode === "TAKE_PROFIT_ONLY" ? "Take-Profit Only" : "Profit + Stop Loss"}</td>
           <td class="num">${r.l_consecutive} / ${c.max_consecutive_losses}</td>
-          <td><span class="pill ${decClass}">${r.last_decision}</span> <span class="text-muted" style="font-size:11px;">${r.last_reason}</span></td>
+          <td><span class="pill ${decClass}">${r.last_decision}</span> <span class="text-muted" style="font-size:11px;">${r.last_reason_text}</span></td>
           <td><span class="pill ${c.bot_enabled ? "pill-green" : "pill-neutral"}">${c.bot_enabled ? "RUNNING" : "IDLE"}</span></td>
           <td style="text-align:right; white-space:nowrap;">
             <button class="btn btn-outline btn-sm" onclick="toggleBot(${a.id}, ${!c.bot_enabled})">${c.bot_enabled ? "Stop" : "Start"}</button>
@@ -100,7 +100,7 @@
     const rows = res.signals || [];
     const tbody = document.getElementById("signalsBody");
     if (!rows.length) {
-      tbody.innerHTML = `<tr><td colspan="9" class="text-muted">No Stage 1 signals recorded yet.</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="9" class="text-muted">No bot signals recorded yet.</td></tr>`;
       return;
     }
     tbody.innerHTML = rows
@@ -111,7 +111,7 @@
           <td style="font-weight:500;">${NiyamPortal.escapeHtml(s.account_label)}</td>
           <td>${s.symbol}</td>
           <td><span class="pill ${cls}">${s.decision}</span></td>
-          <td style="font-size:11px;">${s.reason}</td>
+          <td style="font-size:11px;">${s.reason_text}</td>
           <td class="num">${s.s_long}/5 · ${s.s_short}/5</td>
           <td class="num">${s.symbol.endsWith("USDT") ? "$" : "₹"}${NiyamPortal.fmtPrice(s.price, s.symbol)}</td>
           <td class="num">${s.spread_pct !== null ? s.spread_pct.toFixed(3) + "%" : "--"}</td>

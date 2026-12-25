@@ -6,7 +6,7 @@ STRATEGY_PRESETS: List[Dict[str, Any]] = [
     {
         "id": "CONSERVATIVE_SCALP",
         "name": "Conservative Scalp",
-        "subtitle": "Low 2x leverage · 60s cooldown · Take-Profit Only",
+        "subtitle": "Low 2x leverage · 60s wait after trade · Take-Profit Only",
         "symbol": "BTCINR",
         "leverage": 2,
         "order_quantity": 0.005,
@@ -18,7 +18,7 @@ STRATEGY_PRESETS: List[Dict[str, Any]] = [
     {
         "id": "BALANCED_MOMENTUM",
         "name": "Balanced Momentum",
-        "subtitle": "Standard 5x leverage · 30s cooldown · Take-Profit Only",
+        "subtitle": "Standard 5x leverage · 30s wait after trade · Take-Profit Only",
         "symbol": "BTCINR",
         "leverage": 5,
         "order_quantity": 0.01,
@@ -30,7 +30,7 @@ STRATEGY_PRESETS: List[Dict[str, Any]] = [
     {
         "id": "AGGRESSIVE_TREND",
         "name": "Aggressive Trend",
-        "subtitle": "High 10x leverage · 15s cooldown · Fast cycle",
+        "subtitle": "High 10x leverage · 15s wait after trade · Fast cycle",
         "symbol": "ETHINR",
         "leverage": 10,
         "order_quantity": 0.1,
@@ -41,8 +41,8 @@ STRATEGY_PRESETS: List[Dict[str, Any]] = [
     },
     {
         "id": "SYMMETRIC_BRACKET",
-        "name": "Symmetric Bracket",
-        "subtitle": "5x leverage · 30s cooldown · Symmetric TP + SL",
+        "name": "Profit + Stop Loss",
+        "subtitle": "5x leverage · 30s wait after trade · Take-Profit + Stop-Loss",
         "symbol": "BTCINR",
         "leverage": 5,
         "order_quantity": 0.01,
@@ -54,7 +54,7 @@ STRATEGY_PRESETS: List[Dict[str, Any]] = [
     {
         "id": "FUNDING_ARBITRAGE",
         "name": "Funding Arbitrage Bias",
-        "subtitle": "3x leverage · 45s cooldown · Take-Profit Only",
+        "subtitle": "3x leverage · 45s wait after trade · Take-Profit Only",
         "symbol": "SOLINR",
         "leverage": 3,
         "order_quantity": 1.0,
@@ -66,7 +66,7 @@ STRATEGY_PRESETS: List[Dict[str, Any]] = [
     {
         "id": "ZERO_RISK_DRY_RUN",
         "name": "Zero-Risk Dry Run",
-        "subtitle": "5x simulated · 30s cooldown · Symmetric Bracket",
+        "subtitle": "5x simulated · 30s wait after trade · Take-Profit + Stop-Loss",
         "symbol": "BTCINR",
         "leverage": 5,
         "order_quantity": 0.01,

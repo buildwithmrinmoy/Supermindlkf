@@ -166,7 +166,7 @@ window.AnalyticsCharts = {
     });
   },
 
-  // Bar Graph 4: Stage 1 Decision & Hold-Reason Bar Graph
+  // Bar Graph 4: bot decisions and why it waited
   renderDecisionDistBar(canvasId, items) {
     this.destroy(canvasId);
     const ctx = document.getElementById(canvasId);
@@ -174,7 +174,7 @@ window.AnalyticsCharts = {
     this.instances[canvasId] = new Chart(ctx, {
       type: "bar",
       data: {
-        labels: items.map((i) => i.label.replace("HOLD:", "HOLD · ")),
+        labels: items.map((i) => i.label.replace("HOLD:", "").slice(0, 44)),
         datasets: [
           {
             label: "Cycle Count",

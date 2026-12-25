@@ -1,4 +1,4 @@
-# Supermindlkf — Niyam Exchange Algo Trading Portal & 4-Stage Bot Complete Guide (Hinglish)
+# SuperMind LKF — Niyam Exchange Algo Trading Portal & 4-Stage Bot Complete Guide (Hinglish)
 
 **Live Portal:** `https://supermindlkf.in.shreesaisamiti.in`  
 **Currency Mode:** Indian Rupee (INR — ₹) · Live Niyam Exchange API Data Only  
@@ -31,27 +31,27 @@
 
 ## 1. Portal Overview aur Core Architecture
 
-**Supermindlkf** ek automated crypto perpetual futures trading terminal hai jo **Niyam Exchange API** (`https://api.niyam.exchange`) ke saath directly connect hota hai.
+**SuperMind LKF** ek automated crypto perpetual futures trading terminal hai jo **Niyam Exchange API** (`https://api.niyam.exchange`) ke saath directly connect hota hai.
 
 ### Key Highlights:
 - **Strict User Isolation (1 User = 1 Trading Account):** Har registered user apna alag account banata hai aur sirf apna hi 1 Niyam Exchange trading account, balance, positions, aur bot settings dekh sakta hai. Koi doosre user ka data access nahi kar sakta.
-- **100% Live API Data (Zero Fake Data):** Portal koi bhi hardcoded ya synthetic prices generate nahi karta. Sabhi live market prices aur 1-minute candlesticks directly Niyam Exchange se aate hain (`BTCINR`, `ETHINR`, `SOLINR`, `BNBINR`). Agar Niyam API down ho aur cache khaali ho, to system HTTP `502` error dikhata hai, fake price nahi banata.
-- **Everything in INR (₹):** Sabhi market tickers, charts, margin, unrealized PnL, realized PnL, aur fees Indian Rupees (`₹`) me format hote hain.
+- **100% Live API Data (Zero Fake Data):** Portal koi bhi hardcoded ya synthetic prices generate nahi karta. Sabhi live market prices aur 1-minute candlesticks directly Niyam Exchange se aate hain (Niyam ke sabhi INR scrips). Agar Niyam API down ho aur cache khaali ho, to system HTTP `502` error dikhata hai, fake price nahi banata.
+- **Everything in INR (₹):** Sabhi market tickers, charts, margin, unrealized PnL, realized PnL, aur fees Indian Rupees (`₹`) me dikhte hain. Price ke saath andaazan dollar price (`≈ $`) bhi dikhta hai.
 - **Low-Latency Design (Stale-While-Revalidate + Parallel Fetch):**
-  - Watchlist endpoint (`/api/market/watchlist`) charo pairs (`BTCINR`, `ETHINR`, `SOLINR`, `BNBINR`) ko ek hi request me `asyncio.gather()` ke through parallel fetch karta hai.
+  - Watchlist sabhi scrips ke price, 24h change aur funding ek hi Niyam call se leta hai, isliye rate limit bachta hai.
   - Dashboard (`/api/dashboard/summary`) ek hi round-trip me ticker, 80 candles, EMA-9/EMA-21 overlays, Stage 1 score, aur 7-day KPIs bhej deta hai.
   - Cached real Niyam data milliseconds me serve hota hai aur background me non-blocking refresh chalta rehta hai.
 - **Security at Rest:** Har user ki Niyam `API Key` aur `API Secret` database me **Fernet symmetric encryption** se encrypted store hoti hain. Password aur 4-digit Trading PIN **Argon2** se hashed hote hain.
 
 ### End-to-End Request Flow:
 ```text
-Browser UI (1.5s Watchlist Poll + Dashboard)
+Browser UI (3s Watchlist Poll + Dashboard)
    |
    v
 cPanel Passenger WSGI (wsgi_app.py -> a2wsgi -> FastAPI)
    |
    +--> MySQL (shreesaisamiti_crpto) : Users, Encrypted Keys, BotConfig, Trades, Orders, Signals
-   +--> Cache (Redis / In-Memory SWR)  : Live Tickers (1.5s fresh), Klines (5s fresh), Outbound IP (1h)
+   +--> Cache (Redis / In-Memory SWR)  : Live Tickers (3-4s fresh), Klines (10s fresh), Outbound IP (1h)
    +--> Niyam Exchange REST API        : Public (/v1/market/*) + Signed HMAC-SHA256 (/v1/positions/*, /v1/order/*)
 ```
 
@@ -69,7 +69,7 @@ Website open karne par (`/login`) aapko 2 tabs dikhte hain: **Sign In** aur **Cr
 2. **Sign In (2-Step Security):**
    - Pehle Step me **Email or Mobile** aur **Password** verify hota hai.
    - Doosre Step me **4-Digit Trading PIN** pad khulta hai.
-   - Security Guard: Agar aap **5 baar galat PIN** daalte hain, to account **15 minutes** ke liye lock ho jata hai (`HTTP 429`). Session idle hone par bhi PIN lock auto-activate hota hai (`PIN_TIMEOUT_MINUTES=15`).
+   - Security Guard: Agar aap **5 baar galat PIN** daalte hain, to account **15 minutes** ke liye lock ho jata hai (`HTTP 429`). PIN sirf tab dobara maanga jata hai jab aap **5 minute tak kuch na karein** (koi click, typing ya scroll nahi). 30 second pehle warning aati hai. PIN dalne ke baad aap usi page par wapas aate hain. Ek tab lock hua to sab tabs lock hote hain.
 
 ![Login Sign In Tab](./screenshots/01_login_signin.png)
 
@@ -106,27 +106,42 @@ Login unlock karne ke baad **My Account** (`/accounts`) tab par jayein. Yeh page
 **Dashboard** (`/`) terminal ka main workspace hai:
 
 - **Top Ticker Strip & Navbar:** Left me `BTCINR` aur `ETHINR` ka live `₹` rate chalta hai. Right me current mode pill (`DRY-RUN · RUNNING` ya `LIVE · IDLE`), aapka account label, **Status Desk**, **Lock PIN**, aur **Logout** buttons hain.
-- **Left MarketWatch Sidebar:**
-  - `BTCINR`, `ETHINR`, `SOLINR`, aur `BNBINR` ke live `₹` prices aur 24h percentage change dikhte hain (har 1.5 second me refresh).
-  - Kisi bhi pair par hover karne par quick buttons milte hain: **B** (Quick Buy Long), **S** (Quick Sell Short), **Chart** (turant chart switch).
-- **Equity & Margin + 7D Performance Cards:**
-  - Available Margin, Margins Used, Unrealized PnL (`₹`), Open Positions count, 7-Day Net PnL, Win Rate %, **Loss Breaker (`L_consecutive / L_max`)**, aur **Cooldown** timer dikhta hai.
-- **Live Candlestick Chart + EMA Overlays:**
-  - Niyam `POST /v1/market/klines` se aayi live 1-minute candlesticks (`#4CAF50` green / `#DF514C` red), aur toggleable **EMA 9** (blue) & **EMA 21** (orange dashed) lines.
-- **Stage 1 Strategy Score Breakdown:**
-  - Live market ke hisaab se Factor A (EMA Spread), Factor B (RSI-14), Factor C1 (24h Range R), aur Factor C2 (Funding Rate) ke exact numbers aur `LONG / SHORT / HOLD` decision dikhata hai.
-- **Right Sticky Bot Order & Strategy Ticket:**
-  - Yahan se aap **Preset**, **Symbol (`BTCINR` etc.)**, **Order Qty**, **Leverage (`1x–25x`)**, **Cooldown (sec)**, **Max Consec. Losses**, **Exit Mode** (`Take-Profit Only` vs `Symmetric Bracket`), aur **Dry-Run Mode** checkbox set karke **Save Config** ya **Start/Stop Bot** kar sakte hain.
-  - Neeche **Manual Order Execution** card me **Buy Long**, **Sell Short**, aur **Run 1 Pipeline Cycle Now** buttons hain.
+- **Left MarketWatch (scrip list):**
+  - **Search:** Upar search box me naam ya symbol likhein (jaise `btc`, `solana`, `xrp`). Niyam ke sabhi INR scrips milte hain. `+` se scrip apni list me jodein, `✕` se hatayein (maximum 30).
+  - Har scrip me live `₹` price, `≈ $` price, price ka fark aur `%` change, aur **1h ATP** dikhta hai. ATP = pichle 1 ghante ka average traded price (volume ke hisaab se).
+  - Scrip par mouse le jayein (mobile par buttons hamesha dikhte hain): **B** (Buy), **S** (Sell), **Chart**, **Alert**.
+  - **Settings** button (neeche): sort (A-Z, %, LTP, Volume), change kahan se ginna hai (24 ghante pehle ya subah 5:30 AM IST ka day open), change ka format, aur kya-kya dikhana hai. Aapki setting save rehti hai.
+  - **Alert:** Price dalein. Price wahan pahunchne par message aata hai. Alert tabhi chalta hai jab portal kisi tab me khula ho.
+- **Buy / Sell Order Window:**
+  - **B** ya **S** dabane par seedha order nahi lagta. Ek window khulti hai jisme quantity, leverage, margin, fees, order ke baad bacha balance aur andaazan liquidation price dikhta hai. Order tabhi lagta hai jab aap confirm karte hain.
+  - Upar **DRY-RUN** ya **LIVE** saaf likha hota hai. Galti ho (jaise quantity kam hai) to window me hi reason dikhta hai.
+  - Order ke liye **My Account** me balance dala hona chahiye, dry-run me bhi.
+- **Leverage kitna milega?** Limit Niyam Exchange tay karta hai, portal nahi. December 2026 me `BTCINR`, `ETHINR`, `SOLINR`, `BNBINR` par **25x** tak hai aur kisi bhi scrip par **50x** se zyada nahi. **200x Niyam par available nahi hai**. Niyam limit badhayega to portal apne aap nayi limit dikhayega.
+- **Equity & Margin + 7D Performance Cards:** Available Margin, Margins Used, Unrealized PnL, open positions, 7 din ka Net PnL, Win Rate, **Losses in a row**, aur **Wait after trade** timer.
+- **Live Chart:**
+  - Candle size chunein: `1m`, `5m`, `15m`, `1h`, `4h`, `1d`. Time IST me hai aur price Indian comma ke saath (`48,00,000`).
+  - **Indicators kaise badlein:** Chart ke upar **Indicators** button dabayein. EMA, SMA, VWAP, Bollinger Bands, RSI, MACD ko on/off karein aur period badlein, phir **Apply**. Setting save rehti hai.
+  - Yeh indicators sirf dekhne ke liye hain. Bot ki strategy inse **nahi** badalti; bot hamesha EMA 9/21 aur RSI 14 use karta hai.
+- **Bot Signal Score** (pehle iska naam "Stage 1 Strategy Score Breakdown" tha):
+  - Bot 4 cheezein check karke Buy aur Sell ko 5 me se points deta hai: **Trend** (2), **Momentum / RSI** (1), **24h range me jagah** (1), **Funding rate** (1).
+  - Trade ke liye ek side ko **5 me se 4** points chahiye aur doosri side 1 se zyada nahi honi chahiye. Warna **HOLD**, yaani bot kuch nahi karta. HOLD ka reason seedhi bhasha me likha hota hai.
+- **Bot Settings:** (har setting ke paas `?` dabane par matlab khulta hai)
+  - **Wait after trade (sec)** (pehle "Cooldown"): Trade close hone ke baad bot itne second rukta hai, phir hi agla trade leta hai. `30` matlab 30 second. Manual order par iska asar nahi hota.
+  - **Max losses in a row:** Lagataar itne loss hone par bot naya trade lena band karta hai jab tak aap counter reset na karein.
+  - **Exit mode:** `Take-Profit Only` me stop loss **nahi** hota. `Profit + Stop Loss` me loss par bhi trade close hota hai.
+  - **Dry-Run Mode:** Live price, lekin asli paisa nahi. LIVE karne par portal confirm karta hai.
+- **Manual Order:** **Buy Long**, **Sell Short** (order window kholte hain), aur **Run bot check once**.
 
 ![Main Trading Dashboard in INR](./screenshots/04_dashboard_full.png)
+
+![Order window](./screenshots/11_order_window.png)
 
 ---
 
 ### 2.4 Bot Status Assistant (Status Desk)
 
 Top bar me **Status Desk** button dabane par right side me ek plain-text diagnostic drawer khulta hai. Yeh koi random AI guess nahi deta — seedha database aur live indicators padhkar jawab deta hai:
-- **Why HOLD?:** Batata hai ki last Stage 1 cycle ne `HOLD` kyu diya (exact EMA9, EMA21, Spread%, RSI-14, Range R, aur Funding Rate ke saath).
+- **Why HOLD?:** Seedhi bhasha me batata hai ki bot ne `HOLD` kyu diya (exact EMA9, EMA21, Spread%, RSI-14, Range R, aur Funding Rate ke saath).
 - **Open PnL:** Sabhi open positions ka current unrealized PnL (`₹`), ROE%, aur `2×F` fee hurdle dikhata hai.
 - **7D Summary:** Pichle 7 dino ka Net PnL, Gross PnL, Total Fees, Win Rate, aur Profit Factor batata hai.
 
@@ -137,8 +152,8 @@ Top bar me **Status Desk** button dabane par right side me ek plain-text diagnos
 ### 2.5 Strategy Bot Control & Stage 1 Signal Telemetry
 
 **Strategy Bot** (`/strategy`) page par:
-- **Per-Account Bot Matrix:** Aapke account ka active symbol, leverage, preset, exit mode, `L_consecutive / L_max`, last Stage 1 decision, aur `Start/Stop` + `Run 1x` buttons milte hain.
-- **Recent Stage 1 Pipeline Signals:** Har cycle ka exact record table me save hota hai — Decision (`LONG`/`SHORT`/`HOLD`), Reason (`DEAD_ZONE_EMA_SPREAD`, `RSI_EXHAUSTION_BLOCK`, etc.), Scores (`L/5 · S/5`), Live Price (`₹`), Spread %, RSI-14, aur Range R.
+- **Bot status:** Aapke account ka active symbol, leverage, preset, exit mode, Losses in a row, last decision, aur `Start/Stop` + `Run 1x` buttons milte hain.
+- **Recent bot signals:** Har cycle ka exact record table me save hota hai — Decision (`LONG`/`SHORT`/`HOLD`), Reason (seedhi bhasha me), Points (buy / sell), Live Price (`₹`), Spread %, RSI-14, aur Range R.
 
 ![Strategy Bot Matrix & Live Signals](./screenshots/07_strategy_signals.png)
 
@@ -176,7 +191,7 @@ Top bar me **Status Desk** button dabane par right side me ek plain-text diagnos
   1. **Daily Net PnL Bar Graph** (Green profit, Red loss).
   2. **Gross PnL vs. Fees Paid** (Grouped bar chart showing fee drag).
   3. **Account Performance Bar Graph** (Net PnL for your account).
-  4. **Stage 1 Decision & Hold-Reason Bar Graph** (Sabse zyada kis reason se bot ne HOLD kiya ya entry li).
+  4. **Bot decisions and why it waited** (Sabse zyada kis reason se bot ne HOLD kiya ya entry li).
   5. **Cumulative Equity Curve** (Running cumulative Net PnL line chart).
   6. **Exit Mode Breakdown Donut** (Take-Profit vs Stop-Loss vs Manual Close ratio).
 
@@ -186,7 +201,7 @@ Top bar me **Status Desk** button dabane par right side me ek plain-text diagnos
 
 ## 3. Algo Trading Bot Deep-Dive (4-Stage Pipeline + Real INR Examples)
 
-Bot har scheduled tick par (default `5` seconds) ya jab aap **Run 1 Cycle Now** dabate hain, tab strictly **4 deterministic stages** execute karta hai:
+Bot har scheduled tick par (default `5` seconds) ya jab aap **Run bot check once** dabate hain, tab strictly **4 deterministic stages** execute karta hai:
 
 ```text
 [Stage 1: Direction Selection] --> (LONG or SHORT?)
@@ -284,8 +299,8 @@ Maan lijiye `BTCINR` ka live data hai:
    `f = 0.0000` (neutral zone me hai) → `active_trend = LONG` ko **`+1`** → **`S_long = 5`**, `S_short = 0`.
 5. **Final Decision:** `S_long (5) >= 4`, `S_short (0) <= 1`, `block_long = False` → **`LONG (SIGNAL_CONFIRMED_LONG)`**!
 
-#### Example B — Live Screenshot Wala `HOLD` Case (`DEAD_ZONE_EMA_SPREAD`)
-Live Dashboard screenshot (`04_dashboard_full.png`) me dekhein:
+#### Example B — `HOLD` Case (`DEAD_ZONE_EMA_SPREAD`)
+Maan lijiye live data yeh hai:
 - `BTCINR`: `P_t = ₹48,92,420.00`
 - `EMA_9 = ₹48,93,967.13`, `EMA_21 = ₹48,94,701.16`
 - `Spread% = ((48,93,967.13 - 48,94,701.16) / 48,94,701.16) * 100 = -0.015%`
@@ -310,17 +325,17 @@ Jab Stage 1 `LONG` ya `SHORT` signal deta hai, tab Stage 2 check karta hai ki tr
 3. **Guard 3 — Consecutive Loss Circuit Breaker (`L_consecutive < L_max`):**  
    Agar lagataar `L_max` (default `3`) trades loss me close hui hain, to bot ruk jata hai (`CIRCUIT_BREAKER_TRIPPED`) jab tak aap reset na karein.
 4. **Step-Size Rounding & Margin Sizing:**
-   - Quantity exchange step size ke hisaab se floor-round hoti hai (`BTCINR`: min `0.001`, step `0.001`; `ETHINR`: `0.01`; `SOLINR`: `0.1`; `BNBINR`: `0.01`).
+   - Quantity Niyam ke step size ke hisaab se neeche round hoti hai. Min/max quantity, minimum order value aur leverage limit bhi Niyam se live aati hai.
    - **Formulas:**
      - `Notional = P_entry × Quantity`
-     - `Margin Required = (Notional / Leverage) + (Notional × r_taker)` (default `r_taker = 0.0005` = `0.05%`)
+     - `Margin Required = (Notional / Leverage) + (Notional × r_taker)` (Niyam ki taker fee `r_taker = 0.001` = `0.1%`)
    - **INR Numerical Example (`BTCINR`):**
-     - `P_entry = ₹48,90,000`, `Quantity = 0.01 BTC`, `Leverage = 5x`, `r_taker = 0.0005`
+     - `P_entry = ₹48,90,000`, `Quantity = 0.01 BTC`, `Leverage = 5x`, `r_taker = 0.001`
      - `Notional = ₹48,90,000 × 0.01 = ₹48,900`
      - `Position Margin = ₹48,900 / 5 = ₹9,780`
-     - `Entry Taker Fee (F_entry) = ₹48,900 × 0.0005 = ₹24.45`
-     - `Total Margin Required = ₹9,780 + ₹24.45 = ₹9,804.45`
-   - Agar `Available Balance < ₹9,804.45`, to bot **`INSUFFICIENT_BALANCE`** return karta hai (Dry-Run me bhi balance zero ho to entry block hoti hai!).
+     - `Entry Taker Fee (F_entry) = ₹48,900 × 0.001 = ₹48.90`
+     - `Total Margin Required = ₹9,780 + ₹48.90 = ₹9,828.90`
+   - Agar `Available Balance < ₹9,828.90`, to bot **`INSUFFICIENT_BALANCE`** return karta hai (Dry-Run me bhi balance zero ho to entry block hoti hai!).
 
 ---
 
@@ -336,15 +351,15 @@ Jab trade open ho jati hai, tab har cycle me bot live mark price se exact PnL au
   `F_threshold = 2 × F_paid`
 - **Net Estimated PnL:** `PnL_net_est = PnL_unrealized - F_threshold`
 
-**INR Example (`LONG` 0.01 `BTCINR` @ `₹48,90,000`, `Margin = ₹9,780`, `F_paid = ₹24.45`):**
-- `F_threshold = 2 × ₹24.45 = ₹48.90`
+**INR Example (`LONG` 0.01 `BTCINR` @ `₹48,90,000`, `Margin = ₹9,780`, `F_paid = ₹48.90`):**
+- `F_threshold = 2 × ₹48.90 = ₹97.80`
 - **Case 1 (Price badhkar `₹48,93,000` hua):**  
   `PnL_unrealized = +1 × (48,93,000 - 48,90,000) × 0.01 = +₹30.00`  
-  `₹30.00 < ₹48.90 (F_threshold)` → Bot **EXIT NAHI KAREGA** (kyunki exit karne par net fee katne ke baad profit nahi bachega!).
-- **Case 2 (Price badhkar `₹48,96,000` hua):**  
-  `PnL_unrealized = +1 × (48,96,000 - 48,90,000) × 0.01 = +₹60.00`  
-  `ROE% = (60 / 9,780) × 100 = +0.61%`  
-  `PnL_net_est = ₹60.00 - ₹48.90 = +₹11.10` → **`PnL_unrealized (₹60.00) > F_threshold (₹48.90)`**! Stage 4 exit trigger ho jayega!
+  `₹30.00 < ₹97.80 (F_threshold)` → Bot **EXIT NAHI KAREGA** (kyunki exit karne par net fee katne ke baad profit nahi bachega!).
+- **Case 2 (Price badhkar `₹49,01,000` hua):**  
+  `PnL_unrealized = +1 × (49,01,000 - 48,90,000) × 0.01 = +₹110.00`  
+  `ROE% = (110 / 9,780) × 100 = +1.12%`  
+  `PnL_net_est = ₹110.00 - ₹97.80 = +₹12.20` → **`PnL_unrealized (₹110.00) > F_threshold (₹97.80)`**! Stage 4 exit trigger ho jayega!
 
 ---
 
@@ -357,7 +372,7 @@ Bot ke paas 2 exit modes hain jo aap Dashboard ticket se choose kar sakte hain:
    - Stop-loss auto trigger nahi hota; user jab chahe **Positions → Exit** se manually close kar sakta hai.
 2. **`SYMMETRIC_BRACKET`:**
    - **Profit Exit:** `PnL_unrealized > +F_threshold` → **`TAKE_PROFIT`**
-   - **Stop-Loss Exit:** `PnL_unrealized < -F_threshold` (e.g., `< -₹48.90`) → **`STOP_LOSS`**
+   - **Stop-Loss Exit:** `PnL_unrealized < -F_threshold` (e.g., `< -₹97.80`) → **`STOP_LOSS`**
 
 **Post-Close State Update:**
 - **Circuit Breaker Rule:**
@@ -372,14 +387,16 @@ Bot ke paas 2 exit modes hain jo aap Dashboard ticket se choose kar sakte hain:
 
 ### 3.6 Built-In Strategy Presets Comparison
 
-| Preset Name | Symbol | Leverage | Qty | Cooldown | Max Losses (`L_max`) | Exit Mode | Default Mode |
-|---|---|---|---|---|---|---|---|
-| **Conservative Scalp** | `BTCINR` | `2x` | `0.005` | `60s` | `2` | `TAKE_PROFIT_ONLY` | Live |
-| **Balanced Momentum** | `BTCINR` | `5x` | `0.01` | `30s` | `3` | `TAKE_PROFIT_ONLY` | Dry-Run |
-| **Aggressive Trend** | `ETHINR` | `10x` | `0.1` | `15s` | `4` | `TAKE_PROFIT_ONLY` | Live |
-| **Symmetric Bracket** | `BTCINR` | `5x` | `0.01` | `30s` | `3` | `SYMMETRIC_BRACKET` | Live |
-| **Funding Arbitrage Bias** | `SOLINR` | `3x` | `1.0` | `45s` | `3` | `TAKE_PROFIT_ONLY` | Live |
-| **Zero-Risk Dry Run** | `BTCINR` | `5x` | `0.01` | `30s` | `3` | `SYMMETRIC_BRACKET` | Dry-Run |
+| Preset Name | Symbol | Leverage | Qty | Wait after trade | Max Losses (`L_max`) | Exit Mode |
+|---|---|---|---|---|---|---|
+| **Conservative Scalp** | `BTCINR` | `2x` | `0.005` | `60s` | `2` | `TAKE_PROFIT_ONLY` |
+| **Balanced Momentum** | `BTCINR` | `5x` | `0.01` | `30s` | `3` | `TAKE_PROFIT_ONLY` |
+| **Aggressive Trend** | `ETHINR` | `10x` | `0.1` | `15s` | `4` | `TAKE_PROFIT_ONLY` |
+| **Profit + Stop Loss** | `BTCINR` | `5x` | `0.01` | `30s` | `3` | `SYMMETRIC_BRACKET` |
+| **Funding Arbitrage Bias** | `SOLINR` | `3x` | `1.0` | `45s` | `3` | `TAKE_PROFIT_ONLY` |
+| **Zero-Risk Dry Run** | `BTCINR` | `5x` | `0.01` | `30s` | `3` | `SYMMETRIC_BRACKET` |
+
+Preset kabhi bhi Dry-Run/Live mode nahi badalta. LIVE sirf aap khud confirm karke kar sakte hain.
 
 ---
 
@@ -388,12 +405,13 @@ Bot ke paas 2 exit modes hain jo aap Dashboard ticket se choose kar sakte hain:
 ### Live Trading Start Karne Se Pehle 5-Point Checklist:
 1. **IP Whitelist:** **My Account** (`/accounts`) me jakar **Server Outbound IP** (`160.236.186.30`) copy karein aur Niyam Exchange ke API panel me whitelist karein.
 2. **Test API Pass:** **Test API** click karne par `Public API: OK · Signed API: OK` aana chahiye (koi red IP banner nahi dikhna chahiye).
-3. **Verify Dry-Run First:** Pehle `Dry-Run Mode` ON rakhkar **Run 1 Pipeline Cycle Now** aur **Manual Order** test karein.
+3. **Verify Dry-Run First:** Pehle `Dry-Run Mode` ON rakhkar **Run bot check once** aur **Manual Order** test karein.
 4. **Set Balance & Sizing:** Apne real capital ke hisaab se `Order Qty`, `Leverage`, aur `L_max` set karein.
 5. **Uncheck Dry-Run & Start:** Jab sab verify ho jaye, tab `Dry-Run Mode` uncheck karke **Save Config → Start Bot** karein.
 
 ### Common Troubleshooting:
 - **Red Banner ("IP not whitelisted on Niyam Exchange"):** Server Outbound IP copy karke Niyam Exchange API settings me save karein, phir 30 seconds baad **Test API** dobara click karein.
-- **Bot hamesha `HOLD (DEAD_ZONE_EMA_SPREAD)` dikha raha hai:** Market abhi sideways range (`±0.15%` ke andar) me hai; bot intentionally chop aur fees bacha raha hai.
+- **Bot hamesha HOLD hai aur "No clear trend right now" dikha raha hai:** Market abhi sideways range (`±0.15%` ke andar) me hai; bot intentionally chop aur fees bacha raha hai.
 - **Bot `INSUFFICIENT_BALANCE` dikha raha hai:** **My Account → Edit** me account balance check karein ya **Order Qty** kam karein / **Leverage** adjust karein.
+- **"Order value is below Niyam's minimum":** Quantity badhayein. Har scrip ka minimum order value Niyam tay karta hai.
 - **cPanel Passenger vs VPS Note:** cPanel Phusion Passenger shared hosting par HTTP pages aur REST APIs fast chalte hain, lekin idle workers sleep ho sakte hain. 24/7 uninterrupted 5-second bot background ticks ke liye VPS (`docker compose up -d`) recommended hai.

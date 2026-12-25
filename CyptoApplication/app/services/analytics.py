@@ -11,6 +11,7 @@ from sqlalchemy import and_, desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import StrategySignal, Trade, TradingAccount
+from app.services.signal_explainer import reason_text
 from app.services.currency import quote_currency, quote_to_inr
 
 
@@ -297,7 +298,7 @@ async def compute_analytics_overview(
         if sig.decision in ("LONG", "SHORT"):
             dist_counts[sig.decision] += 1
         else:
-            dist_counts[f"HOLD:{sig.reason}"] += 1
+            dist_counts[f"HOLD:{reason_text(sig.reason)}"] += 1
 
     decision_distribution = [
         {"label": k, "count": v}

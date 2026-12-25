@@ -1,11 +1,11 @@
 {% extends "base.html" %}
-{% block title %}Trade History · Niyam Kite{% endblock %}
+{% block title %}Trade History · SuperMind LKF{% endblock %}
 
 {% block content %}
 <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; border-bottom:1px solid #E5E5E5; padding-bottom:12px; margin-bottom:16px;">
   <div>
     <h1 style="margin:0; font-size:18px; font-weight:500; color:#444444;">Trade &amp; Order History</h1>
-    <div style="font-size:11px; color:#9B9B9B;">Stage 4 closed positions and signed order audit trail</div>
+    <div style="font-size:11px; color:#9B9B9B;">Closed trades and orders</div>
   </div>
   <div style="display:flex; gap:8px;">
     <select id="histScope" class="form-select" style="width:auto;" onchange="loadHistory()">

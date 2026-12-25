@@ -9,7 +9,7 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
-    APP_NAME: str = "Supermindlkf Trading Portal"
+    APP_NAME: str = "SuperMind LKF Trading Portal"
     APP_ENV: str = "development"
     HOST: str = "0.0.0.0"
     PORT: int = 8000

@@ -18,6 +18,7 @@ from app.security import (
 from app.config import get_settings
 from app.services.niyam_client import NiyamAPIError, classify_niyam_error
 from app.services.scheduler import bot_scheduler
+from app.services.signal_explainer import reason_text
 
 router = APIRouter(prefix="/api/accounts", tags=["accounts"])
 
@@ -52,6 +53,7 @@ def _serialize_account(acct: TradingAccount) -> dict:
             "l_consecutive": rt.l_consecutive if rt else 0,
             "last_decision": rt.last_decision if rt else "HOLD",
             "last_reason": rt.last_reason if rt else "NOT_STARTED",
+            "last_reason_text": reason_text(rt.last_reason if rt else "NOT_STARTED"),
             "last_cycle_at": (
                 rt.last_cycle_at.isoformat() if (rt and rt.last_cycle_at) else None
             ),

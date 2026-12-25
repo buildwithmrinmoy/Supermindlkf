@@ -11,6 +11,7 @@ from app.models import StrategySignal, Trade, TradingAccount
 from app.services.analytics import compute_analytics_overview
 from app.services.currency import quote_to_inr
 from app.services.scheduler import bot_scheduler
+from app.services.signal_explainer import reason_text
 
 
 async def answer_status_query(
@@ -48,12 +49,13 @@ async def answer_status_query(
         if sig is None:
             rt = active_acct.runtime_state
             return (
-                f"{active_acct.label}: No Stage 1 cycle has executed yet "
-                f"(State: {rt.last_decision if rt else 'HOLD'} · {rt.last_reason if rt else 'NOT_STARTED'})."
+                f"{active_acct.label}: no signal recorded yet. "
+                f"{reason_text(rt.last_reason if rt else 'NOT_STARTED')}"
             )
         return (
-            f"{active_acct.label} ({sig.symbol}) latest decision: {sig.decision} "
-            f"[{sig.reason}]. Scores: LONG {sig.s_long}/5, SHORT {sig.s_short}/5. "
+            f"{active_acct.label} ({sig.symbol}) latest decision: {sig.decision}. "
+            f"{reason_text(sig.reason)} "
+            f"Points: buy {sig.s_long}/5, sell {sig.s_short}/5 (4 of 5 needed). "
             f"Indicators: Price={float(sig.price):,.2f}, EMA9={float(sig.ema_9 or 0):,.2f}, "
             f"EMA21={float(sig.ema_21 or 0):,.2f}, Spread={float(sig.spread_pct or 0):.3f}%, "
             f"RSI14={float(sig.rsi_14 or 0):.1f}, RangeR={float(sig.range_r or 0):.2f}, "
@@ -131,6 +133,6 @@ async def answer_status_query(
         f"Selected: {active_acct.label} | Symbol {cfg.symbol if cfg else 'BTCINR'} | "
         f"{'Dry-Run' if (cfg and cfg.dry_run) else 'Live'} | "
         f"Leverage {cfg.leverage if cfg else 5}x | "
-        f"L_consecutive {rt.l_consecutive if rt else 0}/{cfg.max_consecutive_losses if cfg else 3}. "
+        f"Losses in a row {rt.l_consecutive if rt else 0}/{cfg.max_consecutive_losses if cfg else 3}. "
         f"Ask about 'why HOLD', 'open PnL', or '7D analytics summary'."
     )

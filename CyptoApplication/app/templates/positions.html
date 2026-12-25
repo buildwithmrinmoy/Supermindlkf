@@ -1,11 +1,11 @@
 {% extends "base.html" %}
-{% block title %}Positions · Niyam Kite{% endblock %}
+{% block title %}Positions · SuperMind LKF{% endblock %}
 
 {% block content %}
 <div style="display:flex; align-items:center; justify-content:space-between; border-bottom:1px solid #E5E5E5; padding-bottom:12px; margin-bottom:16px;">
   <div>
-    <h1 style="margin:0; font-size:18px; font-weight:500; color:#444444;">Open Positions (Stage 3 Tracker)</h1>
-    <div style="font-size:11px; color:#9B9B9B;">Real-time Unrealized PnL, ROE%, and Round-Trip Fee Hurdle (F_threshold = 2 × F_paid)</div>
+    <h1 style="margin:0; font-size:18px; font-weight:500; color:#444444;">Open Positions</h1>
+    <div style="font-size:11px; color:#9B9B9B;">Live profit or loss. Fee hurdle is the cost to open and close the trade</div>
   </div>
   <select id="posScope" class="form-select" style="width:auto;" onchange="loadPositions()">
     <option value="all">All Accounts</option>
