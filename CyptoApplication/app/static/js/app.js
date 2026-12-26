@@ -54,21 +54,80 @@ window.NiyamPortal = {
   },
 
   fmtInr(val, signed = false) {
-    const n = Number(val || 0);
+    const n = this.round(val);
     const abs = Math.abs(n).toLocaleString("en-IN", {
       minimumFractionDigits: 2,
       maximumFractionDigits: 2,
     });
-    if (signed) {
-      return (n >= 0 ? "+₹" : "-₹") + abs;
-    }
-    return (n < 0 ? "-₹" : "₹") + abs;
+    return `${n < 0 ? "-" : signed && n > 0 ? "+" : ""}₹${abs}`;
+  },
+
+  // ---- Below zero is always red. Use these instead of writing colour rules in pages. ----
+
+  // Rounds as displayed, so a tiny loss never shows as "-₹0.00".
+  round(val, digits = 2) {
+    return Number(Number(val || 0).toFixed(digits)) || 0;
+  },
+
+  // Class for a profit or loss: red below zero, green above, neutral at zero or unknown.
+  tone(val, digits = 2) {
+    const n = this.round(val, digits);
+    return n < 0 ? "text-red" : n > 0 ? "text-green" : "";
+  },
+
+  // "+0.25%", "-1.21%", "0.00%", or "--" while the value is unknown.
+  fmtPct(val, digits = 2, signed = true) {
+    if (val === null || val === undefined) return "--";
+    const n = this.round(val, digits);
+    return `${signed && n > 0 ? "+" : ""}${n.toFixed(digits)}%`;
+  },
+
+  // Position quantity as brokers show it: a short (sell) position is negative.
+  fmtQty(quantity, side) {
+    return side === "SHORT" ? `-${quantity}` : `${quantity}`;
+  },
+
+  // Escaped HTML in which every negative number is red.
+  redNegatives(text) {
+    return this.escapeHtml(text).replace(
+      /(^|[\s(:=·≈])(-[₹$]?\d[\d,]*(?:\.\d+)?%?)/g,
+      '$1<span class="text-red">$2</span>'
+    );
+  },
+
+  // Chart.js: red axis labels below zero, and the same money format as the pages.
+  moneyTicks: {
+    color: (c) => (c.tick && c.tick.value < 0 ? "#D32F2F" : "#9B9B9B"),
+    font: { size: 11 },
+    callback: (v) => `${v < 0 ? "-" : ""}₹${Math.abs(v).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`,
+  },
+
+  // Chart.js tooltip: a red line for a negative amount on the dark tooltip background.
+  moneyTooltip: {
+    label: (item) => `${item.dataset.label}: ${NiyamPortal.fmtInr(item.parsed.y, true)}`,
+    labelTextColor: (item) => (item.parsed.y < 0 ? "#FF8A80" : "#FFFFFF"),
+  },
+
+  // Adds "Before fees" to a net profit tooltip. A negative one goes in the label block, which
+  // is red then: profit before fees is never below the net, so the net is negative too.
+  grossTooltip(rows) {
+    const line = (r) => `Before fees: ${this.fmtInr(r.gross_pnl, true)}`;
+    return {
+      ...this.moneyTooltip,
+      afterLabel: (item) => (rows[item.dataIndex]?.gross_pnl < 0 ? line(rows[item.dataIndex]) : ""),
+      footer: ([item]) => {
+        const r = rows[item.dataIndex];
+        if (!r) return "";
+        return [...(r.gross_pnl < 0 ? [] : [line(r)]), `Fees: ${this.fmtInr(r.fees)}`];
+      },
+    };
   },
 
   // "≈ $49,450.12" for an INR amount, or "" while the live rate is unknown.
   fmtUsd(inr) {
     if (!this.usdInr) return "";
     const usd = Number(inr || 0) / this.usdInr;
+    if (usd < 0) return this.fmtUsd(-inr).replace("$", "-$");
     const digits = Math.abs(usd) >= 1 ? 2 : 5;
     return "≈ $" + usd.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: digits });
   },
@@ -155,7 +214,7 @@ window.NiyamPortal = {
                 <div style="font-size:11px; color:#9B9B9B;" class="num">${this.escapeHtml(a.api_key_masked)} · ${a.bot_config.symbol}</div>
               </div>
               <div style="text-align:right;">
-                <div style="font-weight:600; font-size:12px;" class="num">${this.fmtInr(a.cached_balance_usdt)}</div>
+                <div style="font-weight:600; font-size:12px;" class="num">${this.redNegatives(this.fmtInr(a.cached_balance_usdt))}</div>
                 <span class="pill ${isRun ? "pill-green" : "pill-neutral"}" style="font-size:10px; padding:2px 6px;">
                   ${isDry ? "DRY" : "LIVE"} · ${isRun ? "ON" : "OFF"}
                 </span>
@@ -283,7 +342,7 @@ window.NiyamPortal = {
         method: "POST",
         body: JSON.stringify({ account_id: this.activeAccountId, query: q }),
       });
-      log.innerHTML += `<div style="margin-bottom:12px;"><div style="background:#FFFFFF; border:1px solid #EEEEEE; padding:9px 11px; border-radius:3px; font-size:12px; white-space:pre-line;" class="num">${this.escapeHtml(res.reply)}</div></div>`;
+      log.innerHTML += `<div style="margin-bottom:12px;"><div style="background:#FFFFFF; border:1px solid #EEEEEE; padding:9px 11px; border-radius:3px; font-size:12px; white-space:pre-line;" class="num">${this.redNegatives(res.reply)}</div></div>`;
     } catch (err) {
       log.innerHTML += `<div style="margin-bottom:12px; color:#DF514C; font-size:12px;">${this.escapeHtml(err.message)}</div>`;
     }

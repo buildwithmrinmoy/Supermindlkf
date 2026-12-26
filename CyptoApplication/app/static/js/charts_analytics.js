@@ -30,7 +30,7 @@ window.AnalyticsCharts = {
         labels: rows.map((r) => r.date),
         datasets: [
           {
-            label: "Net PnL (₹)",
+            label: "Net PnL",
             data: rows.map((r) => r.net_pnl),
             backgroundColor: rows.map((r) => (r.net_pnl >= 0 ? "#4CAF50" : "#DF514C")),
             borderRadius: 2,
@@ -45,13 +45,10 @@ window.AnalyticsCharts = {
           legend: { display: false },
           tooltip: {
             callbacks: {
-              afterLabel: (item) => {
+              ...NiyamPortal.grossTooltip(rows),
+              afterFooter: ([item]) => {
                 const r = rows[item.dataIndex];
-                return [
-                  `Trades: ${r.trades} (${r.wins}W / ${r.losses}L)`,
-                  `Gross PnL: ₹${r.gross_pnl.toFixed(2)}`,
-                  `Total Fees: ₹${r.fees.toFixed(2)}`,
-                ];
+                return `Trades: ${r.trades} (${r.wins}W / ${r.losses}L)`;
               },
             },
           },
@@ -60,7 +57,7 @@ window.AnalyticsCharts = {
           x: { grid: { display: false }, ticks: { color: "#9B9B9B", font: { size: 11 } } },
           y: {
             grid: { color: (c) => (c.tick && c.tick.value === 0 ? "#444444" : "#F0F0F0") },
-            ticks: { color: "#9B9B9B", font: { size: 11 } },
+            ticks: NiyamPortal.moneyTicks,
           },
         },
       },
@@ -78,14 +75,14 @@ window.AnalyticsCharts = {
         labels: rows.map((r) => r.date),
         datasets: [
           {
-            label: "Gross PnL (₹)",
+            label: "Gross PnL",
             data: rows.map((r) => r.gross_pnl),
-            backgroundColor: "#4184F3",
+            backgroundColor: (c) => (c.raw < 0 ? "#DF514C" : "#4184F3"),
             borderRadius: 2,
             maxBarThickness: 22,
           },
           {
-            label: "Fees Paid (₹)",
+            label: "Fees paid",
             data: rows.map((r) => r.fees),
             backgroundColor: "#FF5722",
             borderRadius: 2,
@@ -97,11 +94,25 @@ window.AnalyticsCharts = {
         responsive: true,
         maintainAspectRatio: false,
         plugins: {
-          legend: { position: "top", align: "end", labels: { boxWidth: 10, color: "#444444", font: { size: 11 } } },
+          legend: {
+            position: "top",
+            align: "end",
+            labels: {
+              boxWidth: 10,
+              color: "#444444",
+              font: { size: 11 },
+              // Losing days are red bars; the legend keeps each series' own colour.
+              generateLabels: (chart) =>
+                Chart.defaults.plugins.legend.labels
+                  .generateLabels(chart)
+                  .map((l) => ({ ...l, fillStyle: ["#4184F3", "#FF5722"][l.datasetIndex] })),
+            },
+          },
+          tooltip: { callbacks: NiyamPortal.moneyTooltip },
         },
         scales: {
           x: { grid: { display: false }, ticks: { color: "#9B9B9B", font: { size: 11 } } },
-          y: { grid: { color: "#F0F0F0" }, ticks: { color: "#9B9B9B", font: { size: 11 } } },
+          y: { grid: { color: "#F0F0F0" }, ticks: NiyamPortal.moneyTicks },
         },
       },
     });
@@ -118,7 +129,7 @@ window.AnalyticsCharts = {
         labels: accounts.map((a) => a.label.split("·")[0].trim()),
         datasets: [
           {
-            label: "Net PnL (₹)",
+            label: "Net PnL",
             data: accounts.map((a) => a.net_pnl),
             backgroundColor: accounts.map((a) => (a.net_pnl >= 0 ? "#4CAF50" : "#DF514C")),
             borderRadius: 2,
@@ -147,10 +158,10 @@ window.AnalyticsCharts = {
           tooltip: {
             callbacks: {
               title: (items) => accounts[items[0].dataIndex].label,
-              afterLabel: (item) => {
+              ...NiyamPortal.moneyTooltip,
+              footer: ([item]) => {
                 const a = accounts[item.dataIndex];
                 return [
-                  `Avg ROE: ${a.avg_roe_pct.toFixed(2)}%`,
                   `Win Rate: ${a.win_rate_pct.toFixed(1)}% (${a.trades} trades)`,
                   `Click bar to switch active account`,
                 ];
@@ -160,7 +171,7 @@ window.AnalyticsCharts = {
         },
         scales: {
           x: { grid: { display: false }, ticks: { color: "#9B9B9B", font: { size: 11 } } },
-          y: { grid: { color: "#F0F0F0" }, ticks: { color: "#9B9B9B", font: { size: 11 } } },
+          y: { grid: { color: "#F0F0F0" }, ticks: NiyamPortal.moneyTicks },
         },
       },
     });
@@ -174,7 +185,7 @@ window.AnalyticsCharts = {
     this.instances[canvasId] = new Chart(ctx, {
       type: "bar",
       data: {
-        labels: items.map((i) => i.label.replace("HOLD:", "").slice(0, 44)),
+        labels: items.map((i) => i.label.replace("HOLD:", "").replace(/(, so the bot .*)?\.$/, "")),
         datasets: [
           {
             label: "Cycle Count",
@@ -211,11 +222,13 @@ window.AnalyticsCharts = {
         labels: points.map((p) => p.label),
         datasets: [
           {
-            label: "Cumulative Net PnL (₹)",
+            label: "Total net PnL",
             data: points.map((p) => p.cumulative_net_pnl),
             borderColor: "#4184F3",
-            backgroundColor: "rgba(65, 132, 243, 0.10)",
-            fill: true,
+            segment: { borderColor: (c) => (c.p1.parsed.y < 0 ? "#DF514C" : undefined) },
+            pointBackgroundColor: (c) => (c.raw < 0 ? "#DF514C" : "#4184F3"),
+            pointBorderColor: (c) => (c.raw < 0 ? "#DF514C" : "#4184F3"),
+            fill: { target: "origin", above: "rgba(65, 132, 243, 0.10)", below: "rgba(223, 81, 76, 0.12)" },
             tension: 0.25,
             pointRadius: points.length > 40 ? 0 : 2,
             borderWidth: 2,
@@ -225,10 +238,10 @@ window.AnalyticsCharts = {
       options: {
         responsive: true,
         maintainAspectRatio: false,
-        plugins: { legend: { display: false } },
+        plugins: { legend: { display: false }, tooltip: { callbacks: NiyamPortal.moneyTooltip } },
         scales: {
           x: { grid: { display: false }, ticks: { maxTicksLimit: 8, color: "#9B9B9B", font: { size: 11 } } },
-          y: { grid: { color: "#F0F0F0" }, ticks: { color: "#9B9B9B", font: { size: 11 } } },
+          y: { beginAtZero: true, grid: { color: "#F0F0F0" }, ticks: NiyamPortal.moneyTicks },
         },
       },
     });

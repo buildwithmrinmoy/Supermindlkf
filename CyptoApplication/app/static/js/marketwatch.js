@@ -99,10 +99,14 @@ Object.assign(NiyamPortal, {
     return { abs, pct: t.priceChangePercent };
   },
 
+  changeTone(change) {
+    return change.abs < 0 ? "text-red" : change.abs > 0 ? "text-green" : "";
+  },
+
   changeText(symbol, change) {
     const sign = change.abs > 0 ? "+" : change.abs < 0 ? "-" : "";
     const abs = sign + this.fmtPrice(Math.abs(change.abs), symbol);
-    const pct = `${sign}${Math.abs(change.pct).toFixed(2)}%`;
+    const pct = this.fmtPct(change.pct);
     return { percent: pct, absolute: abs, both: `${abs} (${pct})` }[this.mwSettings().change_format];
   },
 
@@ -132,7 +136,8 @@ Object.assign(NiyamPortal, {
       this.openPositions = {};
       for (const p of res.positions) {
         const qty = p.side === "LONG" ? p.quantity : -p.quantity;
-        this.openPositions[p.symbol] = (this.openPositions[p.symbol] || 0) + qty;
+        const total = (this.openPositions[p.symbol] || 0) + qty;
+        this.openPositions[p.symbol] = Number(total.toFixed(8)); // no 0.30000000000000004
       }
       this.renderMarketWatch();
     } catch (_) {}
@@ -253,7 +258,8 @@ Object.assign(NiyamPortal, {
         const t = this.watchlistData[sym];
         if (el && t) {
           el.textContent = "₹" + this.fmtPrice(t.markPrice, sym);
-          el.className = `kite-index-val num ${t.priceChangePercent >= 0 ? "text-green" : "text-red"}`;
+          const change = this.changeOf(sym);
+          el.className = `kite-index-val num ${change ? this.changeTone(change) : ""}`;
         }
       }
       this.renderMarketWatch();
@@ -303,7 +309,7 @@ Object.assign(NiyamPortal, {
     if (!t) return `<div class="num mw-ltp">--</div>`;
     const set = this.mwSettings();
     const change = this.changeOf(sym);
-    const cls = change ? (change.abs >= 0 ? "text-green" : "text-red") : "";
+    const cls = change ? this.changeTone(change) : "";
     const arrow = set.show_direction && change && change.abs ? (change.abs > 0 ? " ▲" : " ▼") : "";
     return `
       <div class="num mw-ltp ${cls}">₹${this.fmtPrice(t.markPrice, sym)}<span class="mw-arrow">${arrow}</span></div>
@@ -322,7 +328,7 @@ Object.assign(NiyamPortal, {
     }
     const qty = this.openPositions[sym];
     if (set.show_positions && qty) {
-      notes.push(`<div class="num mw-sub ${qty > 0 ? "text-blue" : "text-red"}">${qty > 0 ? "Long" : "Short"} ${Math.abs(qty)}</div>`);
+      notes.push(`<div class="num mw-sub ${qty > 0 ? "text-blue" : "text-red"}" title="Open position. Minus means short (sell)">Qty ${qty}</div>`);
     }
     const alerts = PriceAlerts.forSymbol(sym).length;
     if (set.show_alerts && alerts) notes.push(`<div class="mw-sub">${alerts} alert${alerts > 1 ? "s" : ""} set</div>`);
@@ -361,7 +367,7 @@ Object.assign(NiyamPortal, {
       .map((sym) => {
         const t = this.watchlistData[sym];
         const change = this.changeOf(sym);
-        const cls = change && change.abs < 0 ? "text-red" : "text-green";
+        const cls = change ? this.changeTone(change) : "";
         return `<button type="button" class="mobile-tick-chip ${sym === this.currentSymbol() ? "active" : ""}" data-sym="${sym}">
           <span style="font-weight:600;">${sym.replace(/INR$/, "")}</span>
           <span class="num ${cls}" style="font-weight:600;">${t ? "₹" + this.fmtPrice(t.markPrice, sym) : "--"}</span>

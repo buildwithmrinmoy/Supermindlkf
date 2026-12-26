@@ -326,6 +326,14 @@ def test_running_bot_cannot_abandon_its_position(client, acct):
     assert client.put(url, json={"symbol": "ETHINR"}).status_code == 409
 
 
+def test_negative_free_margin_is_reported_not_hidden(client, acct):
+    assert order(client, acct, "BTCINR", 0.01).status_code == 200
+    assert client.put(f"/api/accounts/{acct}", json={"cached_balance_usdt": 100}).status_code == 200
+    dash = client.get(f"/api/dashboard/summary?account_id={acct}").json()
+    assert dash["active_account"]["free_margin"] == pytest.approx(100 - 4_800_000 * 0.01 / 5, abs=0.01)
+    assert dash["allocation_slices"][0]["value"] == 0  # a pie slice cannot be negative
+
+
 # ---- currency ----
 
 def test_usdt_position_is_converted_to_inr(client, acct):

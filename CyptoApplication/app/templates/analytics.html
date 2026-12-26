@@ -56,7 +56,7 @@
   </div>
   <div class="kpi-card">
     <div class="kpi-label">Max Drawdown</div>
-    <div id="kpiDrawdown" class="kpi-value num text-red">₹0.00</div>
+    <div id="kpiDrawdown" class="kpi-value num">₹0.00</div>
   </div>
 </div>
 
@@ -66,7 +66,7 @@
     <div class="card-header">
       <div>
         <h3 class="card-title">Daily Net PnL Bar Graph</h3>
-        <div class="card-subtitle">Realized Net PnL per day (#4CAF50 profit · #DF514C loss)</div>
+        <div class="card-subtitle">Realized Net PnL per day (green profit · red loss)</div>
       </div>
     </div>
     <div style="height:260px;"><canvas id="chartDailyNetPnl"></canvas></div>
@@ -160,7 +160,7 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="/static/js/charts_analytics.js"></script>
+<script src="/static/js/charts_analytics.js?v=9"></script>
 <script>
   window.addEventListener("niyam:contracts", () => {
     const sel = document.getElementById("filterSymbol");
@@ -182,16 +182,16 @@
     const k = data.kpis;
     const netEl = document.getElementById("kpiNetPnl");
     netEl.textContent = NiyamPortal.fmtInr(k.net_pnl, true);
-    netEl.className = `kpi-value num ${k.net_pnl >= 0 ? "text-green" : "text-red"}`;
+    netEl.className = `kpi-value num ${NiyamPortal.tone(k.net_pnl)}`;
 
-    document.getElementById("kpiGrossFees").textContent =
-      `${NiyamPortal.fmtInr(k.gross_pnl, true)} / ₹${k.total_fees.toFixed(2)}`;
+    document.getElementById("kpiGrossFees").innerHTML =
+      `<span class="${NiyamPortal.tone(k.gross_pnl)}">${NiyamPortal.fmtInr(k.gross_pnl, true)}</span> / ${NiyamPortal.fmtInr(k.total_fees)}`;
     document.getElementById("kpiWinRate").textContent = `${k.win_rate_pct.toFixed(1)}% (${k.wins}/${k.total_trades})`;
     document.getElementById("kpiProfitFactor").textContent = k.profit_factor.toFixed(2);
     const roeEl = document.getElementById("kpiAvgRoe");
-    roeEl.textContent = `${k.avg_roe_pct >= 0 ? "+" : ""}${k.avg_roe_pct.toFixed(2)}%`;
-    roeEl.className = `kpi-value num ${k.avg_roe_pct >= 0 ? "text-green" : "text-red"}`;
-    document.getElementById("kpiDrawdown").textContent = NiyamPortal.fmtInr(k.max_drawdown, true);
+    roeEl.textContent = NiyamPortal.fmtPct(k.avg_roe_pct);
+    roeEl.className = `kpi-value num ${NiyamPortal.tone(k.avg_roe_pct)}`;
+    document.getElementById("kpiDrawdown").innerHTML = NiyamPortal.redNegatives(NiyamPortal.fmtInr(k.max_drawdown));
 
     AnalyticsCharts.renderAll(data);
 
@@ -209,10 +209,10 @@
           <td class="num">${r.trades} (${r.wins}W / ${r.losses}L)</td>
           <td class="num">${r.win_rate_pct.toFixed(1)}%</td>
           <td class="num">${r.avg_hold_seconds.toFixed(0)}s</td>
-          <td class="num ${r.gross_pnl >= 0 ? "text-green" : "text-red"}">${NiyamPortal.fmtInr(r.gross_pnl, true)}</td>
-          <td class="num">₹${r.total_fees.toFixed(2)}</td>
-          <td class="num ${r.net_pnl >= 0 ? "text-green" : "text-red"}" style="font-weight:600;">${NiyamPortal.fmtInr(r.net_pnl, true)}</td>
-          <td class="num ${r.avg_roe_pct >= 0 ? "text-green" : "text-red"}">${r.avg_roe_pct >= 0 ? "+" : ""}${r.avg_roe_pct.toFixed(2)}%</td>
+          <td class="num ${NiyamPortal.tone(r.gross_pnl)}">${NiyamPortal.fmtInr(r.gross_pnl, true)}</td>
+          <td class="num">${NiyamPortal.fmtInr(r.total_fees)}</td>
+          <td class="num ${NiyamPortal.tone(r.net_pnl)}" style="font-weight:600;">${NiyamPortal.fmtInr(r.net_pnl, true)}</td>
+          <td class="num ${NiyamPortal.tone(r.avg_roe_pct)}">${NiyamPortal.fmtPct(r.avg_roe_pct)}</td>
         </tr>
       `
       )

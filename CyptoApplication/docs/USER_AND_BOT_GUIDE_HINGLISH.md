@@ -166,6 +166,7 @@ Top bar me **Status Desk** button dabane par right side me ek plain-text diagnos
 - **Margin (`M`):** Kitni margin lock hui hai.
 - **Unrealized PnL & ROE %:** Live profit ya loss aur percentage return on margin.
 - **Fee Hurdle (`2 × F`):** Round-trip fee target aur progress percentage (`0%–100%`). Jab Unrealized PnL is threshold ko cross karta hai, tabhi trade profit me close hota hai.
+- **Red matlab minus:** Portal me har negative number (loss, balance, % ya quantity) **red** me dikhta hai. Profit **green** me hota hai. Short (sell) position ki quantity minus ke saath dikhti hai, jaise `-0.02`.
 - **Exit Button:** Instant `MARKET` `reduceOnly=true` order se manually position close karne ke liye.
 
 ![Open Positions Stage 3 Tracker](./screenshots/08_positions_tracker.png)

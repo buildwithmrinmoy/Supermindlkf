@@ -5,7 +5,7 @@
 <div style="display:flex; align-items:center; justify-content:space-between; border-bottom:1px solid #E5E5E5; padding-bottom:12px; margin-bottom:16px;">
   <div>
     <h1 style="margin:0; font-size:18px; font-weight:500; color:#444444;">Open Positions</h1>
-    <div style="font-size:11px; color:#9B9B9B;">Live profit or loss. Fee hurdle is the cost to open and close the trade</div>
+    <div style="font-size:11px; color:#9B9B9B;">Live profit or loss. A minus quantity is a short (sell) position. Fee hurdle is the cost to open and close the trade</div>
   </div>
   <select id="posScope" class="form-select" style="width:auto;" onchange="loadPositions()">
     <option value="all">All Accounts</option>
@@ -43,7 +43,7 @@
   let openRows = [];
   const cur = (p) => (p.currency === "USDT" ? "$" : "₹");
   const money = (v, signed) => (v === null ? "--" : NiyamPortal.fmtInr(v, signed));
-  const tone = (v) => (v === null ? "" : v >= 0 ? "text-green" : "text-red");
+  const tone = (v) => NiyamPortal.tone(v);
 
   async function loadPositions() {
     const scope = document.getElementById("posScope").value;
@@ -62,11 +62,11 @@
         <tr>
           <td style="font-weight:600;">${NiyamPortal.escapeHtml(p.account_label)}</td>
           <td>${p.symbol} <span class="pill ${p.is_dry_run ? "pill-neutral" : "pill-live"}">${p.is_dry_run ? "DRY" : "LIVE"}</span> <span class="pill ${p.side === "LONG" ? "pill-blue" : "pill-orange"}">${p.side}</span></td>
-          <td class="num">${p.quantity} · ${p.leverage}x</td>
+          <td class="num">${NiyamPortal.redNegatives(NiyamPortal.fmtQty(p.quantity, p.side))} · ${p.leverage}x</td>
           <td class="num">${cur(p)}${NiyamPortal.fmtPrice(p.entry_price, p.symbol)} → ${p.mark_price === null ? "--" : cur(p) + NiyamPortal.fmtPrice(p.mark_price, p.symbol)}</td>
           <td class="num">${money(p.margin_used)}</td>
           <td class="num ${tone(p.pnl_unrealized)}" style="font-weight:600;">${money(p.pnl_unrealized, true)}</td>
-          <td class="num ${tone(p.roe_pct)}">${p.roe_pct === null ? "--" : (p.roe_pct >= 0 ? "+" : "") + p.roe_pct.toFixed(2) + "%"}</td>
+          <td class="num ${tone(p.roe_pct)}">${NiyamPortal.fmtPct(p.roe_pct)}</td>
           <td class="num">${p.f_threshold === null ? "--" : `${money(p.f_threshold)} (${p.fee_hurdle_progress_pct}%)`}</td>
           <td class="num ${tone(p.pnl_net_est)}">${money(p.pnl_net_est, true)}</td>
           <td style="text-align:right;">

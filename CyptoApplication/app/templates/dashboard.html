@@ -233,11 +233,11 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="/static/js/price_chart.js?v=8"></script>
-<script src="/static/js/charts_dashboard.js?v=8"></script>
+<script src="/static/js/price_chart.js?v=9"></script>
+<script src="/static/js/charts_dashboard.js?v=9"></script>
 <script>
   const $ = (id) => document.getElementById(id);
-  const tone = (v) => (v >= 0 ? "text-green" : "text-red");
+  const tone = (v) => NiyamPortal.tone(v);
   let presetsList = [];
   let selectedExitMode = "TAKE_PROFIT_ONLY";
   let currentSummary = null;
@@ -396,7 +396,7 @@
   }
 
   function fundingText(rate) {
-    return rate === null || rate === undefined ? "--" : `${(rate * 100).toFixed(4)}%`;
+    return rate === null || rate === undefined ? "--" : NiyamPortal.fmtPct(rate * 100, 4, false);
   }
 
   function renderChartHeader() {
@@ -410,9 +410,9 @@
     $("chartUsdPrice").textContent = t ? NiyamPortal.fmtUsd(t.markPrice) : "";
     const parts = [];
     if (summary) parts.push(`24h High: ${price(summary.highPrice)}`, `24h Low: ${price(summary.lowPrice)}`);
-    if (t) parts.push(`24h: ${t.priceChangePercent >= 0 ? "+" : ""}${t.priceChangePercent.toFixed(2)}%`);
+    if (t) parts.push(`24h: ${NiyamPortal.fmtPct(t.priceChangePercent)}`);
     parts.push(`Funding: ${fundingText(t ? t.fundingRate : null)}`);
-    $("chartMetaSub").textContent = parts.join(" · ");
+    $("chartMetaSub").innerHTML = NiyamPortal.redNegatives(parts.join(" · "));
   }
 
   function syncTicket(a) {
@@ -446,7 +446,7 @@
     const price = (v) => "₹" + NiyamPortal.fmtPrice(v, symbol);
     const has = (v) => v !== null && v !== undefined;
     const values = {
-      trend: has(ind.spread_pct) ? `${ind.spread_pct >= 0 ? "+" : ""}${ind.spread_pct.toFixed(3)}%` : "--",
+      trend: NiyamPortal.fmtPct(ind.spread_pct, 3),
       momentum: has(ind.rsi_14) ? `RSI ${ind.rsi_14.toFixed(1)}` : "--",
       range: has(ind.range_r) ? `${Math.round(ind.range_r * 100)}% of range` : "--",
       funding: fundingText(currentSummary.ticker.fundingRate),
@@ -456,7 +456,7 @@
         (f) => `
       <div class="score-factor">
         <div class="score-name">${f.name} <span class="text-muted">max ${f.max}</span></div>
-        <div class="score-value num">${values[f.key]}</div>
+        <div class="score-value num">${NiyamPortal.redNegatives(values[f.key])}</div>
         <div class="score-points num">Buy ${f.long} · Sell ${f.short}</div>
         <div class="score-note">${f.note}</div>
         ${f.key === "trend" && has(ind.ema_9) ? `<div class="score-note num">EMA 9 ${price(ind.ema_9)}<br />EMA 21 ${price(ind.ema_21)}</div>` : ""}
@@ -476,8 +476,8 @@
     $("kiteGreetingAcct").textContent = a.label;
     $("kiteHdrSymbol").textContent = a.symbol;
 
-    $("dashBalance").textContent = NiyamPortal.fmtInr(a.free_margin);
-    $("dashBalanceUsd").textContent = NiyamPortal.fmtUsd(a.free_margin);
+    $("dashBalance").innerHTML = NiyamPortal.redNegatives(NiyamPortal.fmtInr(a.free_margin));
+    $("dashBalanceUsd").innerHTML = NiyamPortal.redNegatives(NiyamPortal.fmtUsd(a.free_margin));
     $("dashMarginSub").textContent = NiyamPortal.fmtInr(a.allocated_margin);
     $("dashUnrealized").textContent = NiyamPortal.fmtInr(a.unrealized_pnl, true);
     $("dashUnrealized").className = `num ${tone(a.unrealized_pnl)}`;

@@ -14,6 +14,12 @@ from app.services.scheduler import bot_scheduler
 from app.services.signal_explainer import reason_text
 
 
+def _signed_inr(value: float) -> str:
+    amount = round(value, 2)
+    sign = "-" if amount < 0 else "+" if amount > 0 else ""
+    return f"{sign}₹{abs(amount):,.2f}"
+
+
 async def answer_status_query(
     db: AsyncSession,
     user_id: int,
@@ -93,8 +99,8 @@ async def answer_status_query(
             )
             lines.append(
                 f"{acct_lookup.get(t.account_id)} · {t.symbol} {t.side}: "
-                f"Unrealized ₹{m.pnl_unrealized * rate:+,.2f} (ROE {m.roe_pct:+.2f}%), "
-                f"Fee Hurdle ₹{m.f_threshold * rate:,.2f}, Net Est ₹{m.pnl_net_est * rate:+,.2f}"
+                f"Unrealized {_signed_inr(m.pnl_unrealized * rate)} (ROE {m.roe_pct:+.2f}%), "
+                f"Fee Hurdle ₹{m.f_threshold * rate:,.2f}, Net Est {_signed_inr(m.pnl_net_est * rate)}"
             )
         return "\n".join(lines)
 
@@ -111,13 +117,13 @@ async def answer_status_query(
             else None
         )
         top_str = (
-            f" Top account: {top_acct['label']} (₹{top_acct['net_pnl']:+,.2f})."
+            f" Top account: {top_acct['label']} ({_signed_inr(top_acct['net_pnl'])})."
             if top_acct
             else ""
         )
         return (
-            f"7D Combined ({len(accts)} accounts): Net PnL ₹{kpis['net_pnl']:+,.2f} "
-            f"(Gross ₹{kpis['gross_pnl']:+,.2f}, Fees ₹{kpis['total_fees']:,.2f}), "
+            f"7D Combined ({len(accts)} accounts): Net PnL {_signed_inr(kpis['net_pnl'])} "
+            f"(Gross {_signed_inr(kpis['gross_pnl'])}, Fees ₹{kpis['total_fees']:,.2f}), "
             f"Win Rate {kpis['win_rate_pct']:.1f}% across {kpis['total_trades']} closed trades, "
             f"Profit Factor {kpis['profit_factor']:.2f}.{top_str}"
         )

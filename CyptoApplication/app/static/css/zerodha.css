@@ -19,6 +19,7 @@
   --kite-green-soft: #EDF7EE;
   --kite-red: #DF514C;
   --kite-red-soft: #FDECEC;
+  --loss-red: #D32F2F;
 }
 
 * {
@@ -801,8 +802,10 @@ table.data-table td {
 
 table.data-table tr:hover td { background: #FAFAFA; }
 
-.text-green { color: var(--kite-green); }
-.text-red { color: var(--kite-red); }
+/* Profit and loss colours beat every table, card and list style: a negative is always red. */
+.text-green { color: var(--kite-green) !important; }
+.text-red { color: var(--loss-red) !important; }
+.data-table .text-green, .data-table .text-red { white-space: nowrap; } /* keeps the sign with its number */
 .text-blue { color: var(--kite-blue); }
 .text-muted { color: var(--text-muted); }
 

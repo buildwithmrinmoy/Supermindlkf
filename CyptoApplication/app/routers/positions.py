@@ -184,8 +184,8 @@ async def get_dashboard_summary(
             )
 
     avail_bal = float(active_acct.cached_balance_usdt)
-    free_inr = max(0.0, avail_bal - total_margin_used)
-    allocation_slices = [{"label": "Available INR", "value": round(free_inr, 2)}] + [
+    free_inr = avail_bal - total_margin_used  # may be negative: the UI shows that in red
+    allocation_slices = [{"label": "Available INR", "value": round(max(0.0, free_inr), 2)}] + [
         {
             "label": f"{sym} (in ₹)" if quote_currency(sym) == "USDT" else sym,
             "value": round(val, 2),

@@ -124,7 +124,7 @@
           </td>
           <td class="num text-muted">${NiyamPortal.escapeHtml(a.api_key_masked)}</td>
           <td>${cfg.symbol} · ${cfg.leverage}x <span class="text-muted" style="font-size:11px;">(${cfg.preset_name})</span></td>
-          <td class="num" style="font-weight:600;">${NiyamPortal.fmtInr(a.cached_balance_usdt)}</td>
+          <td class="num" style="font-weight:600;">${NiyamPortal.redNegatives(NiyamPortal.fmtInr(a.cached_balance_usdt))}</td>
           <td><span class="pill ${cfg.dry_run ? "pill-neutral" : "pill-blue"}">${cfg.dry_run ? "DRY-RUN" : "LIVE"}</span></td>
           <td><span class="pill ${cfg.bot_enabled ? "pill-green" : "pill-neutral"}">${cfg.bot_enabled ? "RUNNING" : "IDLE"}</span></td>
           <td class="num" style="font-size:11px; color:#9B9B9B;">${a.last_verified_at ? a.last_verified_at.slice(0, 10) : "Unverified"}</td>

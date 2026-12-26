@@ -222,7 +222,7 @@ window.OrderWindow = {
       ],
     ];
     el("owSummary").innerHTML = rows
-      .map(([k, v]) => `<div><dt>${k}</dt><dd>${v || "--"}</dd></div>`)
+      .map(([k, v]) => `<div><dt>${k}</dt><dd>${v ? NiyamPortal.redNegatives(v) : "--"}</dd></div>`)
       .join("");
 
     const warn = el("owWarn");

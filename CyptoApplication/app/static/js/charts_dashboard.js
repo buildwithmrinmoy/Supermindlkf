@@ -47,7 +47,7 @@ window.DashboardCharts = {
         labels: labels.length ? labels : ["No Trades"],
         datasets: [
           {
-            label: "Net PnL (₹)",
+            label: "Net PnL",
             data: vals.length ? vals : [0],
             backgroundColor: colors.length ? colors : ["#EEEEEE"],
             borderRadius: 2,
@@ -61,20 +61,14 @@ window.DashboardCharts = {
         plugins: {
           legend: { display: false },
           tooltip: {
-            callbacks: {
-              label: (item) => {
-                const row = dailyBars[item.dataIndex];
-                if (!row) return "₹0.00";
-                return `Net: ₹${row.net_pnl.toFixed(2)} (Gross ₹${row.gross_pnl.toFixed(2)}, Fees ₹${row.fees.toFixed(2)})`;
-              },
-            },
+            callbacks: NiyamPortal.grossTooltip(dailyBars),
           },
         },
         scales: {
           x: { grid: { display: false }, ticks: { color: "#9B9B9B", font: { size: 11 } } },
           y: {
             grid: { color: "#F0F0F0" },
-            ticks: { color: "#9B9B9B", font: { size: 11 } },
+            ticks: NiyamPortal.moneyTicks,
           },
         },
       },

@@ -278,7 +278,7 @@ window.PriceChart = {
     for (const item of Object.values(this.lines)) {
       const v = item.values[i];
       const text = v === null || v === undefined ? "--" : (item.format || ((x) => this.price(x)))(v);
-      parts.push(`<span style="color:${item.color}">${item.label}: ${text}</span>`);
+      parts.push(`<span style="color:${item.color}">${item.label}: ${NiyamPortal.redNegatives(text)}</span>`);
     }
     el.innerHTML = parts.join("");
   },

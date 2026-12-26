@@ -5,7 +5,7 @@
 <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; border-bottom:1px solid #E5E5E5; padding-bottom:12px; margin-bottom:16px;">
   <div>
     <h1 style="margin:0; font-size:18px; font-weight:500; color:#444444;">Trade &amp; Order History</h1>
-    <div style="font-size:11px; color:#9B9B9B;">Closed trades and orders</div>
+    <div style="font-size:11px; color:#9B9B9B;">Closed trades. A minus quantity was a short (sell) trade</div>
   </div>
   <div style="display:flex; gap:8px;">
     <select id="histScope" class="form-select" style="width:auto;" onchange="loadHistory()">
@@ -74,12 +74,12 @@
           <td style="font-weight:500;">${NiyamPortal.escapeHtml(t.account_label)}</td>
           <td>${t.symbol} <span class="pill ${t.side === "LONG" ? "pill-blue" : "pill-orange"}">${t.side}</span></td>
           <td><span class="pill ${t.is_dry_run ? "pill-neutral" : "pill-blue"}">${t.is_dry_run ? "DRY" : "LIVE"}</span></td>
-          <td class="num">${t.quantity}</td>
+          <td class="num">${NiyamPortal.redNegatives(NiyamPortal.fmtQty(t.quantity, t.side))}</td>
           <td class="num">${cur(t)}${NiyamPortal.fmtPrice(t.entry_price, t.symbol)} → ${cur(t)}${NiyamPortal.fmtPrice(t.exit_price, t.symbol)}</td>
-          <td class="num ${t.pnl_realized >= 0 ? "text-green" : "text-red"}">${money(t, t.pnl_realized, true)}</td>
+          <td class="num ${NiyamPortal.tone(t.pnl_realized)}">${money(t, t.pnl_realized, true)}</td>
           <td class="num">${money(t, fees)}</td>
-          <td class="num ${t.pnl_net >= 0 ? "text-green" : "text-red"}" style="font-weight:600;">${money(t, t.pnl_net, true)}</td>
-          <td class="num ${t.roe_pct >= 0 ? "text-green" : "text-red"}">${t.roe_pct >= 0 ? "+" : ""}${t.roe_pct.toFixed(2)}%</td>
+          <td class="num ${NiyamPortal.tone(t.pnl_net)}" style="font-weight:600;">${money(t, t.pnl_net, true)}</td>
+          <td class="num ${NiyamPortal.tone(t.roe_pct)}">${NiyamPortal.fmtPct(t.roe_pct)}</td>
           <td style="font-size:11px;">${t.exit_reason || "--"}</td>
         </tr>`;
       })
