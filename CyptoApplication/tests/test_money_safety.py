@@ -249,6 +249,8 @@ def test_live_fill_price_and_fee_are_used(client, acct, exchange):
     assert res.json()["entry_price"] == 4_810_000
     pos = client.get("/api/positions/open").json()["positions"][0]
     assert pos["f_paid"] == 48.1
+    # 5x with 5% maintenance margin: 95% of the 20% margin can be lost.
+    assert pos["liquidation_price_est"] == pytest.approx(4_810_000 * (1 - 0.95 / 5))
 
 
 def test_existing_exchange_position_blocks_order(client, acct, exchange):

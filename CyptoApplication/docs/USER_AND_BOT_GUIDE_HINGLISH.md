@@ -122,6 +122,13 @@ Login unlock karne ke baad **My Account** (`/accounts`) tab par jayein. Yeh page
   - Candle size chunein: `1m`, `5m`, `15m`, `1h`, `4h`, `1d`. Time IST me hai aur price Indian comma ke saath (`48,00,000`).
   - **Indicators kaise badlein:** Chart ke upar **Indicators** button dabayein. EMA, SMA, VWAP, Bollinger Bands, RSI, MACD ko on/off karein aur period badlein, phir **Apply**. Setting save rehti hai.
   - Yeh indicators sirf dekhne ke liye hain. Bot ki strategy inse **nahi** badalti; bot hamesha EMA 9/21 aur RSI 14 use karta hai.
+- **Full Screen Chart:** Chart ke upar **Full screen** button dabayein (keyboard par `F`). Band karne ke liye **Exit**, `Esc`, ya phone ka back button.
+  - **Upar:** scrip badalne ki list, live price, 24h change, high, low, volume, funding, aur **Buy / Long**, **Sell / Short** buttons. Buy/Sell dabane par wahi confirm window khulti hai, seedha order nahi lagta.
+  - **Your position:** profit ya loss, fees ke baad ka andaaza, entry price, andaazan liquidation price, aur **Exit position** button (pehle confirm karta hai). Entry, liquidation aur alert ki lines chart par bhi dikhti hain, jab wo price chart ke andar ho.
+  - **Bot Signal Score:** jo scrip khula hai uska score. Bot khud sirf apne chune hue scrip par trade karta hai.
+  - **Trend by candle size:** 5m, 15m, 1h aur 4h par trend Up, Down ya Flat hai.
+  - **Readings:** EMA, RSI, MACD, ek candle me aam taur par kitna price hilta hai, volume, 1 ghante ka average, aur 24h range me price ki jagah.
+  - Yeh numbers sirf faisla lene me madad ke liye hain. Yeh advice nahi hai aur price ki guarantee nahi hai.
 - **Bot Signal Score** (pehle iska naam "Stage 1 Strategy Score Breakdown" tha):
   - Bot 4 cheezein check karke Buy aur Sell ko 5 me se points deta hai: **Trend** (2), **Momentum / RSI** (1), **24h range me jagah** (1), **Funding rate** (1).
   - Trade ke liye ek side ko **5 me se 4** points chahiye aur doosri side 1 se zyada nahi honi chahiye. Warna **HOLD**, yaani bot kuch nahi karta. HOLD ka reason seedhi bhasha me likha hota hai.
@@ -133,6 +140,8 @@ Login unlock karne ke baad **My Account** (`/accounts`) tab par jayein. Yeh page
 - **Manual Order:** **Buy Long**, **Sell Short** (order window kholte hain), aur **Run bot check once**.
 
 ![Main Trading Dashboard in INR](./screenshots/04_dashboard_full.png)
+
+![Full screen chart](./screenshots/12_full_screen_chart.png)
 
 ![Order window](./screenshots/11_order_window.png)
 

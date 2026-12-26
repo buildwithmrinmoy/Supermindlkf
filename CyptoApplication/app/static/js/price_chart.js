@@ -70,6 +70,20 @@ const Indicators = {
     return { line, signal: sig, hist: line.map((v, i) => (v === null || sig[i] === null ? null : v - sig[i])) };
   },
 
+  // Average true range (Wilder): how far price usually moves in one candle.
+  atr(candles, n) {
+    const out = new Array(candles.length).fill(null);
+    let avg = 0;
+    for (let i = 1; i < candles.length; i++) {
+      const { high, low } = candles[i];
+      const prev = candles[i - 1].close;
+      const range = Math.max(high - low, Math.abs(high - prev), Math.abs(low - prev));
+      avg = i <= n ? avg + range / n : (avg * (n - 1) + range) / n;
+      if (i >= n) out[i] = avg;
+    }
+    return out;
+  },
+
   // Rolling volume-weighted average price over the last n candles.
   vwap(candles, n) {
     let pv = 0;
@@ -104,6 +118,7 @@ window.PriceChart = {
   key: null, // symbol + interval currently drawn
   symbol: null,
   interval: "1m",
+  levels: { key: "", lines: [] }, // entry, liquidation and alert prices
   lines: {}, // series id -> {series, values, label, color}
 
   init(el) {
@@ -153,13 +168,42 @@ window.PriceChart = {
     this.candleSeries.setData(this.candles);
     this.drawIndicators();
     if (!same) {
-      this.candleSeries.priceScale().applyOptions({ autoScale: true });
-      scale.setVisibleLogicalRange({ from: rows.length - 90, to: rows.length + 4 });
+      this.resetView();
     } else {
       // Stay where the user left the chart; follow new candles only at the live edge.
       const added = this.candles.filter((c) => c.time > lastTime).length;
       scale.scrollToPosition(position < 0 ? position - added : position, false);
     }
+  },
+
+  // Newest candles with the price scale fitted to them.
+  resetView() {
+    if (!this.candles.length) return;
+    this.candleSeries.priceScale().applyOptions({ autoScale: true });
+    const n = this.candles.length;
+    this.chart.timeScale().setVisibleLogicalRange({ from: n - 90, to: n + 4 });
+  },
+
+  // Below 1 zooms in, above 1 zooms out. The right edge stays in place.
+  zoom(factor) {
+    const scale = this.chart && this.chart.timeScale();
+    const range = scale && scale.getVisibleLogicalRange();
+    if (!range) return;
+    const width = Math.min(Math.max((range.to - range.from) * factor, 10), this.candles.length + 20);
+    scale.setVisibleLogicalRange({ from: range.to - width, to: range.to });
+  },
+
+  // Horizontal lines at the given prices: [{ price, color, title }].
+  setLevels(levels) {
+    const key = JSON.stringify(levels);
+    if (!this.chart || key === this.levels.key) return;
+    this.levels.lines.forEach((line) => this.candleSeries.removePriceLine(line));
+    this.levels = {
+      key,
+      lines: levels.map((l) =>
+        this.candleSeries.createPriceLine({ ...l, lineWidth: 1, lineStyle: 2, axisLabelVisible: true })
+      ),
+    };
   },
 
   // Moves the newest candle with the live price between full refreshes.

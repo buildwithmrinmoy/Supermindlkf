@@ -1,8 +1,9 @@
 """Plain-language view of the Stage 1 score. It only describes the result; it never changes it."""
 
+import time
 from typing import Any, Dict, List, Optional
 
-from app.engine.strategy import Stage1Result
+from app.engine.strategy import Stage1Result, evaluate_stage1
 
 POINTS_NEEDED = 4
 MAX_POINTS = 5
@@ -50,6 +51,32 @@ def _trend(r: Stage1Result) -> Optional[str]:
     if r.spread_pct < -0.15 and r.price < r.ema_21:
         return "SHORT"
     return None
+
+
+def trend_of(closes: List[float]) -> Optional[str]:
+    """LONG, SHORT or FLAT by the bot's own trend rule; None without enough candles."""
+    r = evaluate_stage1("", closes, None, None, None, 0)
+    return None if r.spread_pct is None else _trend(r) or "FLAT"
+
+
+def market_signal(symbol: str, prices: List[float], ticker: Dict[str, Any]) -> Dict[str, Any]:
+    """The bot's Stage 1 result for a scrip, with its plain-language explanation."""
+    stage1 = evaluate_stage1(
+        symbol=symbol,
+        prices=prices,
+        high_24h=float(ticker.get("highPrice") or 0) or None,
+        low_24h=float(ticker.get("lowPrice") or 0) or None,
+        funding_rate=float(ticker.get("fundingRate") or 0.0),
+        timestamp_ms=int(time.time() * 1000),
+    )
+    return {
+        **stage1.to_api_dict(),
+        "explained": explain_stage1(
+            stage1,
+            funding_known=ticker.get("fundingRate") is not None,
+            range_known=bool(ticker.get("highPrice") and ticker.get("lowPrice")),
+        ),
+    }
 
 
 def explain_stage1(

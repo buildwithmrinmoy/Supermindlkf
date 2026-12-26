@@ -56,12 +56,13 @@ app = FastAPI(
 
 
 @app.exception_handler(Exception)
-async def unexpected_error(_: Request, __: Exception) -> JSONResponse:
+async def unexpected_error(request: Request, __: Exception) -> JSONResponse:
     # Starlette still logs the traceback; the UI needs JSON it can show.
-    return JSONResponse(
-        status_code=500,
-        content={"detail": "Something went wrong on our server. Nothing was confirmed; check your positions before retrying."},
-    )
+    if request.method == "GET":
+        detail = "This did not load because of a problem on our server. Please try again."
+    else:
+        detail = "Something went wrong on our server. Nothing was confirmed; check your positions before retrying."
+    return JSONResponse(status_code=500, content={"detail": detail})
 
 
 app.mount("/static", StaticFiles(directory="app/static"), name="static")

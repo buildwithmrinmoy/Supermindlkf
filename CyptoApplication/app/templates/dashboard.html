@@ -66,18 +66,25 @@
       </div>
     </div>
 
-    <!-- Live Candlestick Chart + EMA 9/21 Overlay -->
-    <div class="card">
+    <!-- Live chart. The .cf-only parts appear in full screen (chart_full.js). -->
+    <div id="chartCard" class="card">
       <div class="card-header">
-        <div>
+        <div class="cf-head">
           <div style="display:flex; flex-wrap:wrap; align-items:center; gap:4px 10px;">
             <h2 id="chartSymbolTitle" class="card-title num">BTCINR</h2>
+            <select id="cfSymbol" class="form-control cf-only" aria-label="Scrip"></select>
             <span id="chartMarkPrice" style="font-size:15px; font-weight:600;" class="num">--</span>
             <span id="chartUsdPrice" class="num text-muted"></span>
             <span id="chartFeedSource" class="pill pill-neutral">Live API</span>
           </div>
           <div id="chartMetaSub" class="card-subtitle num">24h High: -- · 24h Low: -- · Funding: --</div>
+          <div id="cfStats" class="cf-stats cf-only"></div>
         </div>
+      </div>
+      <div class="cf-trade cf-only">
+        <span id="cfMode" class="pill"></span>
+        <button type="button" class="btn cf-btn-buy" data-trade="LONG">Buy / Long</button>
+        <button type="button" class="btn cf-btn-sell" data-trade="SHORT">Sell / Short</button>
       </div>
       <div class="chart-tools">
         <div id="chartIntervals" class="seg-toggle" role="group" aria-label="Candle size">
@@ -85,11 +92,38 @@
           <button type="button" class="seg-btn" data-interval="{{ i }}">{{ i }}</button>
           {% endfor %}
         </div>
-        <button type="button" class="btn btn-outline btn-sm" onclick="PriceChart.openIndicatorMenu()">Indicators</button>
+        <div class="chart-actions">
+          <span class="cf-zoom cf-only">
+            <button type="button" id="cfZoomOut" class="btn btn-outline btn-sm" aria-label="Zoom out">−</button>
+            <button type="button" id="cfZoomIn" class="btn btn-outline btn-sm" aria-label="Zoom in">+</button>
+            <button type="button" id="cfReset" class="btn btn-outline btn-sm">Latest</button>
+          </span>
+          <button type="button" id="cfAlert" class="btn btn-outline btn-sm cf-only">Set alert</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="PriceChart.openIndicatorMenu()">Indicators</button>
+          <button type="button" id="cfPanelBtn" class="btn btn-outline btn-sm cf-only" aria-controls="cfPanel">Hide panel</button>
+          <button type="button" id="cfOpen" class="btn btn-primary btn-sm" title="Full screen (F)">⛶ Full screen</button>
+          <button type="button" id="cfExit" class="btn btn-outline btn-sm cf-only" title="Exit full screen (Esc)">✕ Exit</button>
+        </div>
       </div>
-      <div id="chartLegend" class="chart-legend num"></div>
-      <div id="lwPriceChart" class="price-chart"></div>
-      <div class="field-hint">Times are in IST. Indicators here are for viewing only and do not change the bot's strategy.</div>
+      <div class="chart-main">
+        <div id="chartLegend" class="chart-legend num"></div>
+        <div class="chart-holder">
+          <div id="lwPriceChart" class="price-chart"></div>
+          <div id="chartWait" class="chart-wait" role="status" hidden></div>
+        </div>
+      </div>
+      <aside id="cfPanel" class="cf-panel cf-only" aria-label="Trade details">
+        <section><h3>Your position</h3><div id="cfPosition"></div></section>
+        <section>
+          <h3>Bot Signal Score <button type="button" class="help-btn" data-help="score" aria-label="What is the Bot Signal Score?">?</button></h3>
+          <div id="cfSignal"></div>
+        </section>
+        <section><h3>Trend by candle size</h3><div id="cfTrends" class="cf-trends"></div></section>
+        <section><h3>Readings on <span id="cfInterval"></span> candles</h3><div id="cfReadings"></div><div id="cfRange" class="cf-range"></div></section>
+        <section><h3>Account</h3><div id="cfAccount"></div></section>
+        <p class="cf-note">These numbers help you decide. They are not advice and do not predict the price.</p>
+      </aside>
+      <div class="field-hint chart-hint">Times are in IST. Indicators here are for viewing only and do not change the bot's strategy.</div>
     </div>
 
     <!-- Bot Signal Score: points per factor for the bot's scrip -->
@@ -233,8 +267,9 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="/static/js/price_chart.js?v=9"></script>
-<script src="/static/js/charts_dashboard.js?v=9"></script>
+<script src="/static/js/price_chart.js?v=10"></script>
+<script src="/static/js/chart_full.js?v=10"></script>
+<script src="/static/js/charts_dashboard.js?v=10"></script>
 <script>
   const $ = (id) => document.getElementById(id);
   const tone = (v) => NiyamPortal.tone(v);
@@ -380,6 +415,7 @@
     const sym = chartSymbol();
     const interval = chartInterval();
     renderChartHeader();
+    showChartWait(sym, interval, "Loading chart");
     document.querySelectorAll("[data-interval]").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.interval === interval);
       btn.setAttribute("aria-pressed", String(btn.dataset.interval === interval));
@@ -389,10 +425,25 @@
       if (sym !== chartSymbol() || interval !== chartInterval()) return; // the user moved on
       PriceChart.setCandles(sym, interval, klines.candles);
       chartFailed = false;
+      $("chartWait").hidden = true;
+      window.dispatchEvent(new CustomEvent("niyam:candles"));
     } catch (err) {
-      if (!chartFailed) NiyamUI.toast(`Chart for ${sym}: ${err.message}`, "error"); // once, not every 10s
+      if (sym !== chartSymbol() || interval !== chartInterval()) return;
+      // A chart already on screen stays and the next refresh repairs it; the pill shows the gap.
+      const drawn = PriceChart.key === `${sym}:${interval}`;
+      if (!drawn && !chartFailed) NiyamUI.toast(`Chart for ${sym}: ${err.message}`, "error"); // once, not every 10s
+      showChartWait(sym, interval, "The chart did not load. Trying again.");
       chartFailed = true;
     }
+    $("chartFeedSource").textContent = chartFailed ? "Reconnecting" : "Live API";
+    $("chartFeedSource").className = `pill ${chartFailed ? "pill-orange" : "pill-neutral"}`;
+  }
+
+  // Covers the chart while it still shows another scrip or candle size.
+  function showChartWait(sym, interval, text) {
+    if (PriceChart.key === `${sym}:${interval}`) return;
+    $("chartWait").textContent = text;
+    $("chartWait").hidden = false;
   }
 
   function fundingText(rate) {
@@ -605,6 +656,7 @@
   window.addEventListener("niyam:prefsLoaded", () => refreshPriceChart());
   window.addEventListener("niyam:ready", async () => {
     PriceChart.init($("lwPriceChart"));
+    ChartFull.init({ symbol: chartSymbol, interval: chartInterval, summary: () => currentSummary });
     fillSymbolOptions();
     try {
       await loadPresets();

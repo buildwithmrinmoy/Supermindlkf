@@ -11,7 +11,8 @@ from sqlalchemy.orm import selectinload
 from app.database import get_db
 from app.dependencies import require_pin_unlocked
 from app.engine.executor import close_trade_position, compute_stage3_metrics
-from app.engine.strategy import compute_ema_series, evaluate_stage1
+from app.engine.risk_guards import estimate_liquidation_price
+from app.engine.strategy import compute_ema_series
 from app.models import AccountRuntimeState, Trade, TradingAccount, User
 from app.routers.bot import ACCOUNT_BUSY
 from app.schemas import ClosePositionRequest
@@ -20,7 +21,7 @@ from app.services.currency import quote_currency, quote_to_inr
 from app.services.niyam_client import NiyamAPIError
 from app.services.redis_cache import redis_cache
 from app.services.scheduler import bot_scheduler
-from app.services.signal_explainer import explain_stage1
+from app.services.signal_explainer import market_signal
 from app.services.trading_errors import EXCHANGE_FAILURES, to_http_error
 
 router = APIRouter(prefix="/api", tags=["positions-dashboard"])
@@ -49,6 +50,12 @@ async def _position_view(t: Trade, usd_inr: Optional[float]) -> dict:
         "quantity": float(t.quantity),
         "entry_price": float(t.entry_price),
         "mark_price": mark,
+        "liquidation_price_est": estimate_liquidation_price(
+            t.side,
+            float(t.entry_price),
+            t.leverage,
+            await bot_scheduler.contracts.get(t.symbol),
+        ),
         "margin_used": round(margin * rate, 2) if rate else None,
         "leverage": t.leverage,
         "pnl_unrealized": None,
@@ -150,15 +157,6 @@ async def get_dashboard_summary(
         ],
     }
 
-    stage1 = evaluate_stage1(
-        symbol=symbol,
-        prices=prices,
-        high_24h=float(ticker.get("highPrice") or 0) or None,
-        low_24h=float(ticker.get("lowPrice") or 0) or None,
-        funding_rate=float(ticker.get("fundingRate") or 0.0),
-        timestamp_ms=int(time.time() * 1000),
-    )
-
     open_trades = (
         await db.execute(
             select(Trade).where(
@@ -229,14 +227,7 @@ async def get_dashboard_summary(
         "usd_inr": usd_inr,
         "contract": spec.to_public_dict() if spec else None,
         "klines": klines_payload,
-        "stage1": {
-            **stage1.to_api_dict(),
-            "explained": explain_stage1(
-                stage1,
-                funding_known=ticker.get("fundingRate") is not None,
-                range_known=bool(ticker.get("highPrice") and ticker.get("lowPrice")),
-            ),
-        },
+        "stage1": market_signal(symbol, prices, ticker),
         "open_positions": open_positions_out,
         "allocation_slices": allocation_slices,
         "daily_pnl_7d": analytics_7d["daily_pnl_bars"],

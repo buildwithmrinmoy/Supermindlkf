@@ -17,6 +17,7 @@ from app.services.contracts import ContractService
 from app.services.currency import quote_currency
 from app.services.niyam_client import NiyamAPIError, NiyamClient
 from app.services.redis_cache import redis_cache
+from app.services.signal_explainer import trend_of
 
 logger = logging.getLogger(__name__)
 
@@ -36,6 +37,8 @@ class MarketFeedService:
     ATP_FRESH_SEC = 60.0
     ATP_CACHE_TTL_SEC = 300
     KLINES_CACHE_TTL_SEC = 120
+    # Trend per candle size, and how old each may be. Longer candles change slowly.
+    TREND_FRESH_SEC = {"5m": 60, "15m": 120, "1h": 300, "4h": 900}
     KLINES_FETCH_LIMIT = 300
 
     def __init__(self, niyam: NiyamClient) -> None:
@@ -273,6 +276,40 @@ class MarketFeedService:
                     )
         except Exception as exc:
             logger.debug("Watchlist extras failed for %s: %s", symbol, exc)
+
+    async def get_trends(self, symbol: str) -> Dict[str, Optional[str]]:
+        """Cached trend for each candle size; None until it is known.
+
+        Optional like the watchlist extras: at most two refreshes per call, in the
+        background, and none when the exchange rate limit runs low.
+        """
+        now = time.time()
+        out: Dict[str, Optional[str]] = {}
+        stale: List[str] = []
+        for interval, fresh in self.TREND_FRESH_SEC.items():
+            cached = await redis_cache.get_json(f"mkt:trend:{symbol}:{interval}")
+            out[interval] = cached["trend"] if cached else None
+            if not cached or now - cached["at"] >= fresh:
+                stale.append(interval)
+        for interval in stale[:2]:
+            key = f"trend:{symbol}:{interval}"
+            job = self._inflight_klines.get(key)
+            if self.niyam.has_spare_rate_budget() and not (job and not job.done()):
+                self._inflight_klines[key] = asyncio.create_task(
+                    self._refresh_trend(symbol, interval)
+                )
+        return out
+
+    async def _refresh_trend(self, symbol: str, interval: str) -> None:
+        try:
+            candles = await self._fetch_and_cache_klines(symbol, interval)
+            await redis_cache.set_json(
+                f"mkt:trend:{symbol}:{interval}",
+                {"trend": trend_of([c["close"] for c in candles]), "at": time.time()},
+                ttl_seconds=2 * self.TREND_FRESH_SEC[interval],
+            )
+        except Exception as exc:
+            logger.debug("Trend %s failed for %s: %s", interval, symbol, exc)
 
     async def get_usd_inr_rate(self) -> Optional[float]:
         """Live USD->INR ratio from Niyam's own BTCINR and BTCUSDT prices (no fixed rates)."""

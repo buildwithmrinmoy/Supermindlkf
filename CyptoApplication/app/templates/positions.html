@@ -70,31 +70,15 @@
           <td class="num">${p.f_threshold === null ? "--" : `${money(p.f_threshold)} (${p.fee_hurdle_progress_pct}%)`}</td>
           <td class="num ${tone(p.pnl_net_est)}">${money(p.pnl_net_est, true)}</td>
           <td style="text-align:right;">
-            <button class="btn btn-kite btn-sm" onclick="closePosition(${p.account_id}, ${p.trade_id})">Exit</button>
+            <button class="btn btn-kite btn-sm" onclick="closePosition(${p.trade_id})">Exit</button>
           </td>
         </tr>
       `)
       .join("");
   }
 
-  async function closePosition(accountId, tradeId) {
-    const p = openRows.find((r) => r.trade_id === tradeId);
-    const ok = await NiyamUI.confirm({
-      title: `Exit ${p.symbol} ${p.side}?`,
-      message: `This closes ${p.quantity} ${p.symbol} at the market price. ${p.is_dry_run ? "Dry-run: no real money." : "LIVE: this is a real order."}`,
-      confirmText: p.is_dry_run ? "Exit dry-run position" : "Exit LIVE position",
-      danger: true,
-    });
-    if (!ok) return;
-    try {
-      await NiyamPortal.apiFetch("/api/positions/close", {
-        method: "POST",
-        body: JSON.stringify({ account_id: accountId, trade_id: tradeId }),
-      });
-      NiyamUI.toast(`${p.symbol} closed.`, "success");
-    } catch (err) {
-      NiyamUI.toast(err.message, "error");
-    }
+  async function closePosition(tradeId) {
+    await NiyamPortal.exitPosition(openRows.find((r) => r.trade_id === tradeId));
     await loadPositions();
   }
 

@@ -281,3 +281,24 @@ window.OrderWindow = {
     }
   },
 };
+
+// Asks first, then closes one open position. Used by the Positions page and the full-screen chart.
+NiyamPortal.exitPosition = async function (p) {
+  const ok = await NiyamUI.confirm({
+    title: `Exit ${p.symbol} ${p.side}?`,
+    message: `This closes ${p.quantity} ${p.symbol} at the market price. ${p.is_dry_run ? "Dry-run: no real money." : "LIVE: this is a real order."}`,
+    confirmText: p.is_dry_run ? "Exit dry-run position" : "Exit LIVE position",
+    danger: true,
+  });
+  if (!ok) return;
+  try {
+    await NiyamPortal.apiFetch("/api/positions/close", {
+      method: "POST",
+      body: JSON.stringify({ account_id: p.account_id, trade_id: p.trade_id }),
+    });
+    NiyamUI.toast(`${p.symbol} closed.`, "success");
+  } catch (err) {
+    NiyamUI.toast(err.message, "error");
+  }
+  window.dispatchEvent(new CustomEvent("niyam:ordersChanged"));
+};

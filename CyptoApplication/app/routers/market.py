@@ -1,3 +1,5 @@
+import asyncio
+import time
 from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -8,6 +10,7 @@ from app.models import User
 from app.services.currency import quote_currency
 from app.services.niyam_client import NiyamAPIError
 from app.services.scheduler import WATCHLIST_INR_SYMBOLS, bot_scheduler
+from app.services.signal_explainer import market_signal
 
 router = APIRouter(prefix="/api/market", tags=["market"])
 
@@ -102,4 +105,30 @@ async def get_klines(
             for i in range(len(candles))
             if ema21[i] is not None
         ],
+    }
+
+
+@router.get("/decision/{symbol}")
+async def get_decision_data(symbol: str, _: User = Depends(require_pin_unlocked)):
+    """What the full-screen chart shows beside the candles. It only reads market data."""
+    sym = symbol.upper()
+    market = bot_scheduler.market
+    try:
+        candles, ticker = await asyncio.gather(
+            market.get_klines_cached(sym), market.get_ticker_cached(sym)
+        )
+    except NiyamAPIError as exc:
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=exc.message) from exc
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Live market data unavailable: {exc}",
+        ) from exc
+    return {
+        "symbol": sym,
+        "high_24h": ticker.get("highPrice"),
+        "low_24h": ticker.get("lowPrice"),
+        "atp_1h": market.compute_atp(candles, time.time()),
+        "signal": market_signal(sym, [c["close"] for c in candles], ticker),
+        "trends": await market.get_trends(sym),
     }

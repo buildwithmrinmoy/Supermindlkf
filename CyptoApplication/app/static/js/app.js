@@ -14,10 +14,22 @@ window.NiyamPortal = {
   },
 
   async apiFetch(url, options = {}) {
-    const res = await fetch(url, {
-      headers: { "Content-Type": "application/json", ...(options.headers || {}) },
-      ...options,
-    });
+    const send = () =>
+      fetch(url, {
+        headers: { "Content-Type": "application/json", ...(options.headers || {}) },
+        ...options,
+      });
+    let res;
+    if (!options.method || options.method === "GET") {
+      // Reading is safe to repeat, so a short hiccup gets one more try. Orders are never repeated.
+      res = await send().catch(() => null);
+      if (!res || [500, 503, 504].includes(res.status)) {
+        await new Promise((done) => setTimeout(done, 600));
+        res = await send();
+      }
+    } else {
+      res = await send();
+    }
     if (res.status === 401) {
       window.location.href = "/login?step=login";
       throw new Error("Unauthorized");
