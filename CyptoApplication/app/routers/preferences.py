@@ -2,6 +2,7 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, StringConstraints
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
@@ -81,7 +82,17 @@ async def update_preferences(
     db: AsyncSession = Depends(get_db),
 ) -> Preferences:
     """Merge the given sections, so two tabs saving different settings do not clash."""
-    row = await db.get(UserPreference, user.id)
+    user_id = user.id
+    try:
+        return await _merge_and_save(db, user_id, changes)
+    except IntegrityError:
+        # Another tab created the row at the same moment: merge into that one instead.
+        await db.rollback()
+        return await _merge_and_save(db, user_id, changes)
+
+
+async def _merge_and_save(db: AsyncSession, user_id: int, changes: dict) -> Preferences:
+    row = await db.get(UserPreference, user_id)
     current = row.data if row else {}
     try:
         merged = Preferences(**{**current, **changes})
@@ -95,7 +106,7 @@ async def update_preferences(
             ):
                 raise HTTPException(status_code=400, detail=f"{symbol} is not listed on Niyam.")
     if row is None:
-        db.add(UserPreference(user_id=user.id, data=merged.model_dump()))
+        db.add(UserPreference(user_id=user_id, data=merged.model_dump()))
     else:
         row.data = merged.model_dump()
     await db.commit()

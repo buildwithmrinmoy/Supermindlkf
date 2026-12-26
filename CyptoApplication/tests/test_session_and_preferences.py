@@ -155,3 +155,24 @@ def test_watchlist_extras_fill_in_and_respect_rate_limit(user, monkeypatch):
     assert row["atp1h"] == 100 and row["dayOpen"] == 90
     assert row["priceChange"] == pytest.approx(10)
     assert "atp1h" not in user.get(url).json()["tickers"]["BTCINR"]
+
+
+def test_two_tabs_saving_for_the_first_time_both_succeed(user, monkeypatch):
+    from sqlalchemy.ext.asyncio import AsyncSession
+
+    from app.models import UserPreference
+
+    assert user.patch("/api/preferences", json={"watchlist": ["BTCINR"]}).status_code == 200
+    real_get, stale = AsyncSession.get, [True]
+
+    async def get(self, model, *args, **kwargs):
+        if model is UserPreference and stale:
+            stale.clear()
+            return None  # the other tab's row was not there yet when this tab looked
+        return await real_get(self, model, *args, **kwargs)
+
+    monkeypatch.setattr(AsyncSession, "get", get)
+    saved = user.patch("/api/preferences", json={"market_watch": {"sort": "price"}})
+    assert saved.status_code == 200
+    assert saved.json()["market_watch"]["sort"] == "price"
+    assert saved.json()["watchlist"] == ["BTCINR"]  # the other tab's change is kept
