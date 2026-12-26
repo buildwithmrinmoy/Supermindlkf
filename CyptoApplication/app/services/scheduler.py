@@ -218,10 +218,18 @@ class MarketFeedService:
 
     # -------- Watchlist extras: 1h average traded price and day open --------
 
+    IST_OFFSET_SEC = 19800
+
     @staticmethod
-    def compute_atp(candles: List[Dict[str, Any]], now: float) -> Optional[float]:
-        """Volume-weighted average price of the last 60 one-minute candles."""
-        recent = [c for c in candles if c["time"] > now - 3600]
+    def compute_atp(
+        candles: List[Dict[str, Any]], now: float, mode: str = "rolling"
+    ) -> Optional[float]:
+        """Volume-weighted average price (VWAP) over the last 60m or current IST clock hour."""
+        if mode == "clock":
+            ist_hour_start = (((int(now) + MarketFeedService.IST_OFFSET_SEC) // 3600) * 3600) - MarketFeedService.IST_OFFSET_SEC
+            recent = [c for c in candles if c["time"] >= ist_hour_start and c["time"] <= now]
+        else:
+            recent = [c for c in candles if c["time"] > now - 3600]
         volume = sum(c["volume"] for c in recent)
         if volume <= 0:
             return None
@@ -243,6 +251,7 @@ class MarketFeedService:
             day_ok = bool(day) and day["day"] == today
             out[symbol] = {
                 "atp1h": atp["value"] if atp else None,
+                "atpHour": atp.get("clock") if atp else None,
                 "dayOpen": day["open"] if day_ok else None,
             }
             age = now - atp["at"] if atp else float("inf")
@@ -262,7 +271,11 @@ class MarketFeedService:
             now = time.time()
             await redis_cache.set_json(
                 f"mkt:atp:{symbol}",
-                {"value": self.compute_atp(candles, now), "at": now},
+                {
+                    "value": self.compute_atp(candles, now, mode="rolling"),
+                    "clock": self.compute_atp(candles, now, mode="clock"),
+                    "at": now,
+                },
                 ttl_seconds=self.ATP_CACHE_TTL_SEC,
             )
             day = await redis_cache.get_json(f"mkt:dayopen:{symbol}")

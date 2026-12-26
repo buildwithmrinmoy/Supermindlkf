@@ -51,6 +51,7 @@ Object.assign(NiyamPortal, {
     const before = this.prefs;
     this.prefs = { ...this.prefs, ...changes };
     this.renderMarketWatch();
+    let ok = true;
     try {
       this.prefs = await this.apiFetch("/api/preferences", {
         method: "PATCH",
@@ -59,9 +60,11 @@ Object.assign(NiyamPortal, {
       localStorage.setItem("niyam_prefs_saved", String(Date.now())); // other tabs reload
     } catch (err) {
       this.prefs = before;
+      ok = false;
       NiyamUI.toast(err.message, "error");
     }
     this.renderMarketWatch();
+    return ok;
   },
 
   watchlist() {
@@ -71,7 +74,16 @@ Object.assign(NiyamPortal, {
   mwSettings() {
     return this.prefs
       ? this.prefs.market_watch
-      : { sort: "name", descending: false, change_basis: "24h", change_format: "both", show_direction: true, show_usd: true };
+      : {
+          sort: "name",
+          descending: false,
+          change_basis: "24h",
+          change_format: "both",
+          show_direction: true,
+          show_usd: true,
+          show_atp: true,
+          atp_basis: "rolling",
+        };
   },
 
   setMwSetting(key, value) {
@@ -167,7 +179,7 @@ Object.assign(NiyamPortal, {
     const checks = [
       ["show_direction", "Price direction"],
       ["show_usd", "Price in $"],
-      ["show_atp", "Average price, last 1 hour (ATP)"],
+      ["show_atp", "Volume-weighted ATP (Teji / Mandi)"],
       ["show_positions", "Open positions"],
       ["show_alerts", "Alerts"],
     ];
@@ -187,6 +199,7 @@ Object.assign(NiyamPortal, {
       </fieldset>
       ${radios("change_basis", "Price change from", [["24h", "24 hours ago"], ["day", "Day open (5:30 AM IST)"]])}
       ${radios("change_format", "Show change as", [["percent", "Percentage"], ["absolute", "Price"], ["both", "Both"]])}
+      ${radios("atp_basis", "ATP window (with volume)", [["rolling", "Live last 1 hour"], ["clock", "This hour (12–1, 1–2… IST)"]])}
       <fieldset class="mws-group"><legend>Show</legend>
         ${checks
           .map(
@@ -323,8 +336,27 @@ Object.assign(NiyamPortal, {
     const t = this.watchlistData[sym] || {};
     const notes = [];
     if (set.show_atp) {
-      const title = "Average traded price of the last 1 hour, weighted by volume";
-      notes.push(`<div class="num mw-sub" title="${title}">1h ATP ${t.atp1h ? "₹" + this.fmtPrice(t.atp1h, sym) : "--"}</div>`);
+      const clock = set.atp_basis === "clock";
+      const atp = clock ? t.atpHour : t.atp1h;
+      const prefix = clock ? "Hour ATP" : "1h ATP";
+      const windowDesc = clock
+        ? "current IST clock hour (12–1, 1–2…)"
+        : "last 60 minutes (live rolling 1h)";
+      const title = `Volume-weighted average price (VWAP) over the ${windowDesc}. Blue Teji: LTP above ATP. Red Mandi: LTP below ATP.`;
+      let stateCls = "";
+      let stateTag = "";
+      if (atp && t.markPrice) {
+        if (t.markPrice > atp) {
+          stateCls = "atp-teji";
+          stateTag = " · <strong>Teji</strong>";
+        } else if (t.markPrice < atp) {
+          stateCls = "atp-mandi";
+          stateTag = " · <strong>Mandi</strong>";
+        }
+      }
+      notes.push(
+        `<div class="num mw-sub ${stateCls}" title="${title}">${prefix} ${atp ? "₹" + this.fmtPrice(atp, sym) : "--"}${stateTag}</div>`
+      );
     }
     const qty = this.openPositions[sym];
     if (set.show_positions && qty) {

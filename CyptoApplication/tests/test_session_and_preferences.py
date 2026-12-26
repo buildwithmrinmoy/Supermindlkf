@@ -176,3 +176,157 @@ def test_two_tabs_saving_for_the_first_time_both_succeed(user, monkeypatch):
     assert saved.status_code == 200
     assert saved.json()["market_watch"]["sort"] == "price"
     assert saved.json()["watchlist"] == ["BTCINR"]  # the other tab's change is kept
+
+
+def test_custom_indicators_save_load_validate_and_preserve(user):
+    # Existing preferences without "custom" load cleanly with custom == []
+    prefs = user.get("/api/preferences").json()
+    assert prefs["chart"]["custom"] == []
+
+    one = {
+        "id": "ind001",
+        "name": "  EMA difference  ",
+        "formula": "ema(close,9) - ema(close,21)",
+        "buy": "crossover(ema(close,9), ema(close,21))",
+        "sell": "crossunder(ema(close,9), ema(close,21))",
+        "color": "#1E88E5",
+        "place": "panel",
+        "on": True,
+    }
+    saved = user.patch(
+        "/api/preferences",
+        json={"chart": {**prefs["chart"], "custom": [one]}},
+    )
+    assert saved.status_code == 200
+    got = saved.json()["chart"]["custom"]
+    assert len(got) == 1
+    assert got[0]["name"] == "EMA difference"
+    assert got[0]["place"] == "panel"
+    assert got[0]["on"] is True
+
+    # Changing candle interval or built-in indicator keeps custom indicators intact
+    after_iv = user.patch(
+        "/api/preferences",
+        json={"chart": {**saved.json()["chart"], "interval": "15m"}},
+    )
+    assert after_iv.status_code == 200
+    assert after_iv.json()["chart"]["interval"] == "15m"
+    assert len(after_iv.json()["chart"]["custom"]) == 1
+
+    # Partial chart patch via API also preserves custom indicators
+    partial = user.patch("/api/preferences", json={"chart": {"interval": "5m"}})
+    assert partial.status_code == 200
+    assert partial.json()["chart"]["interval"] == "5m"
+    assert len(partial.json()["chart"]["custom"]) == 1
+
+    # Max 5 custom indicators allowed; 6th fails with 422
+    five = [{**one, "id": f"ind00{i}", "name": f"Ind {i}"} for i in range(1, 6)]
+    assert (
+        user.patch(
+            "/api/preferences",
+            json={"chart": {**partial.json()["chart"], "custom": five}},
+        ).status_code
+        == 200
+    )
+    six = five + [{**one, "id": "ind006", "name": "Ind 6"}]
+    assert (
+        user.patch(
+            "/api/preferences",
+            json={"chart": {**partial.json()["chart"], "custom": six}},
+        ).status_code
+        == 422
+    )
+
+    # Duplicate ids & invalid field values are rejected with 422
+    for bad_list in (
+        [{**one, "id": "ind001"}, {**one, "id": "ind001", "name": "Dup"}],
+        [{**one, "id": "bad"}],  # too short (<6)
+        [{**one, "id": "bad_id!"}],  # invalid chars
+        [{**one, "name": "   "}],  # empty after trim
+        [{**one, "name": "x" * 31}],  # > 30 chars
+        [{**one, "formula": ""}],  # empty formula
+        [{**one, "formula": "x" * 301}],  # > 300 chars
+        [{**one, "buy": "x" * 301}],  # > 300 chars
+        [{**one, "sell": "x" * 301}],  # > 300 chars
+        [{**one, "color": "blue"}],  # not 6-digit hex
+        [{**one, "place": "overlay"}],  # invalid place
+    ):
+        assert (
+            user.patch(
+                "/api/preferences",
+                json={"chart": {**partial.json()["chart"], "custom": bad_list}},
+            ).status_code
+            == 422
+        )
+
+
+def test_old_preferences_row_without_custom_loads(user):
+    import asyncio
+    from app.database import AsyncSessionLocal
+    from app.models import UserPreference
+
+    user.patch("/api/preferences", json={"chart": {"interval": "1h"}})
+
+    async def strip_custom():
+        async with AsyncSessionLocal() as db:
+            row = await db.get(UserPreference, 1)
+            data = dict(row.data)
+            chart = dict(data["chart"])
+            chart.pop("custom", None)
+            data["chart"] = chart
+            row.data = data
+            await db.commit()
+
+    asyncio.run(strip_custom())
+    res = user.get("/api/preferences")
+    assert res.status_code == 200
+    assert res.json()["chart"]["interval"] == "1h"
+    assert res.json()["chart"]["custom"] == []
+
+
+def test_atp_clock_hour_and_atp_basis_preference(user, monkeypatch):
+    from app.services.scheduler import MarketFeedService, bot_scheduler
+
+    # Pick 13:20 IST (07:50 UTC): IST hour starts at 13:00 IST (07:30 UTC), 20m ago.
+    now = 1_700_000_000 - ((1_700_000_000 + 19800) % 3600) + 1200
+
+    def bar(age_sec, price, vol):
+        return {"time": now - age_sec, "high": price, "low": price, "close": price, "volume": vol}
+
+    candles = [bar(1800, 100, 2), bar(600, 200, 3), bar(60, 300, 1)]
+    # Rolling 1h includes all 3 candles: (200 + 600 + 300) / 6 = 1100 / 6
+    assert MarketFeedService.compute_atp(candles, now, mode="rolling") == pytest.approx(1100 / 6)
+    # Clock hour (since 13:00 IST, 1200s ago) excludes the 1800s-old candle: (600 + 300) / 4 = 225
+    assert MarketFeedService.compute_atp(candles, now, mode="clock") == 225
+
+    res = user.patch("/api/preferences", json={"market_watch": {"atp_basis": "clock"}})
+    assert res.status_code == 200
+    assert res.json()["market_watch"]["atp_basis"] == "clock"
+    assert user.patch("/api/preferences", json={"market_watch": {"atp_basis": "invalid"}}).status_code == 422
+
+    async def info():
+        return {"XRPINR": {"lastPrice": "250", "priceChangePercent": "5", "quoteAssetVolume": "5",
+                           "upcomingFundingRate": "0.0001"}}
+
+    async def klines(symbol, interval="1m", limit=0, **_):
+        # Use fixed 13:20 IST so prev_bar (30m ago) is inside 1h rolling but before 13:00 IST.
+        prev_bar = now - 1800
+        cur_bar = now - 30
+        return [
+            {"startTime": str(prev_bar * 1000), "open": "100", "high": "100", "low": "100", "close": "100", "volume": "1"},
+            {"startTime": str(cur_bar * 1000), "open": "200", "high": "200", "low": "200", "close": "200", "volume": "1"},
+        ]
+
+    monkeypatch.setattr("app.services.scheduler.time.time", lambda: float(now))
+    monkeypatch.setattr(bot_scheduler.niyam, "get_market_info", info)
+    monkeypatch.setattr(bot_scheduler.niyam, "get_klines", klines)
+    monkeypatch.setattr(bot_scheduler.niyam, "has_spare_rate_budget", lambda reserve=20: True)
+    url = "/api/market/watchlist?symbols=XRPINR&extras=XRPINR"
+    user.get(url)
+    for _ in range(20):
+        row = user.get(url).json()["tickers"]["XRPINR"]
+        if row["atp1h"] is not None:
+            break
+        time.sleep(0.02)
+    assert row["atp1h"] == 150
+    assert row["atpHour"] == 200

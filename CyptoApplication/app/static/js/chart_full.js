@@ -346,6 +346,14 @@ window.ChartFull = {
     const t = this.tick();
     const atp = this.data && this.data.atp_1h;
     const gap = t && atp ? (t.markPrice / atp - 1) * 100 : null;
+    const atpState =
+      t && atp
+        ? t.markPrice > atp
+          ? '<span class="atp-teji">Teji</span> · '
+          : t.markPrice < atp
+          ? '<span class="atp-mandi">Mandi</span> · '
+          : ""
+        : "";
     const spread = has(m.spread) ? P.round(m.spread, 2) : null;
     this.put(
       "cfReadings",
@@ -359,7 +367,7 @@ window.ChartFull = {
         this.row("MACD", has(m.hist) ? (m.hist > 0 ? "Above signal" : m.hist < 0 ? "Below signal" : "At signal") : "--"),
         this.row("Usual candle move", has(m.atr) && m.price ? `₹${P.fmtPrice(m.atr, symbol)}` : "--", has(m.atr) && m.price ? P.fmtPct((m.atr / m.price) * 100, 2, false) : ""),
         this.row("Volume, last candle", has(m.volume) ? `${m.volume.toFixed(1)}x usual` : "--"),
-        this.row("Price vs 1h average", P.redNegatives(P.fmtPct(gap)), !has(gap) ? "" : `Avg ₹${P.fmtPrice(atp, symbol)}`),
+        this.row("Price vs 1h average", P.redNegatives(P.fmtPct(gap)), !has(gap) ? "" : `${atpState}Avg ₹${P.fmtPrice(atp, symbol)}`),
       ].join("")
     );
 

@@ -1,7 +1,7 @@
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field, StringConstraints
+from pydantic import BaseModel, Field, StringConstraints, field_validator
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -25,6 +25,7 @@ class MarketWatchPrefs(BaseModel):
     show_alerts: bool = True
     show_usd: bool = True
     show_atp: bool = True
+    atp_basis: Literal["rolling", "clock"] = "rolling"
 
 
 class Indicator(BaseModel):
@@ -44,11 +45,30 @@ def _default_indicators() -> dict[str, Indicator]:
     }
 
 
+class CustomIndicator(BaseModel):
+    id: Annotated[str, StringConstraints(pattern=r"^[a-z0-9]{6,24}$")]
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=30)]
+    formula: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)]
+    buy: Annotated[str, StringConstraints(strip_whitespace=True, max_length=300)] = ""
+    sell: Annotated[str, StringConstraints(strip_whitespace=True, max_length=300)] = ""
+    color: Annotated[str, StringConstraints(pattern=r"^#[0-9A-Fa-f]{6}$")] = "#1E88E5"
+    place: Literal["price", "panel"] = "price"
+    on: bool = True
+
+
 class ChartPrefs(BaseModel):
     interval: Literal["1m", "5m", "15m", "1h", "4h", "1d"] = "1m"
     indicators: dict[
         Literal["ema1", "ema2", "sma", "vwap", "bb", "rsi", "macd"], Indicator
     ] = Field(default_factory=_default_indicators)
+    custom: list[CustomIndicator] = Field(default_factory=list, max_length=5)
+
+    @field_validator("custom")
+    @classmethod
+    def _unique_custom_ids(cls, v: list[CustomIndicator]) -> list[CustomIndicator]:
+        if len({item.id for item in v}) != len(v):
+            raise ValueError("Custom indicator ids must be unique.")
+        return v
 
 
 class PriceAlert(BaseModel):
@@ -94,8 +114,11 @@ async def update_preferences(
 async def _merge_and_save(db: AsyncSession, user_id: int, changes: dict) -> Preferences:
     row = await db.get(UserPreference, user_id)
     current = row.data if row else {}
+    patch = dict(changes)
+    if isinstance(patch.get("chart"), dict) and isinstance(current.get("chart"), dict):
+        patch["chart"] = {**current["chart"], **patch["chart"]}
     try:
-        merged = Preferences(**{**current, **changes})
+        merged = Preferences(**{**current, **patch})
     except ValueError as exc:
         raise HTTPException(status_code=422, detail="Those settings are not valid.") from exc
     merged.watchlist = list(dict.fromkeys(merged.watchlist))

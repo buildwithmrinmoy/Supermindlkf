@@ -425,3 +425,33 @@ Preset kabhi bhi Dry-Run/Live mode nahi badalta. LIVE sirf aap khud confirm kark
 - **Bot `INSUFFICIENT_BALANCE` dikha raha hai:** **My Account → Edit** me account balance check karein ya **Order Qty** kam karein / **Leverage** adjust karein.
 - **"Order value is below Niyam's minimum":** Quantity badhayein. Har scrip ka minimum order value Niyam tay karta hai.
 - **cPanel Passenger vs VPS Note:** cPanel Phusion Passenger shared hosting par HTTP pages aur REST APIs fast chalte hain, lekin idle workers sleep ho sakte hain. 24/7 uninterrupted 5-second bot background ticks ke liye VPS (`docker compose up -d`) recommended hai.
+
+---
+
+## 5. Apna indicator kaise banayein
+
+Chart ke **Indicators** button par click karke aap **My indicators** section me apna khud ka formula likh sakte hain (maximum 5 indicators save kiye ja sakte hain). Yeh normal dashboard chart aur **Full screen** chart dono par dikhte hain.
+
+> **Zaroori Note:** Yeh indicators sirf aapke dekhne ke liye hain — inka trading bot ke signals, score ya orders par koi asar nahi padta, aur Buy/Sell arrows koi trading advice nahi hain.
+
+### Kaise banayein (Step-by-step):
+1. Chart par **Indicators** click karein aur **My indicators → Add my indicator** dabayein.
+2. **Name** daalein (1–30 letters) aur chunein ki line **Price chart** par dikhani hai ya neeche **Separate panel** me, aur apna pasandida **Colour** select karein.
+3. **Formula** box me formula likhein — type karte hi neeche live check dikh jayega (`Works. Latest value: ...` ya error ki exact jagah).
+4. Chahein to **Buy arrow when (optional)** (green up arrow) aur **Sell arrow when (optional)** (red down arrow) condition daalein. Arrows sirf **closed candles** par aur condition `false → true` hone par ek hi baar bante hain.
+5. **Save indicator** click karein.
+
+### Ready Examples (1-click me bhar sakte hain):
+1. **EMA difference** (*Separate panel*):
+   - Formula: `ema(close,9) - ema(close,21)`
+   - Buy arrow: `crossover(ema(close,9), ema(close,21))`
+   - Sell arrow: `crossunder(ema(close,9), ema(close,21))`
+2. **20-candle high** (*Price chart*):
+   - Formula: `highest(high,20)`
+3. **Smoothed RSI** (*Separate panel*):
+   - Formula: `sma(rsi(close,14),5)`
+
+### MarketWatch me 1h ATP (Teji / Mandi):
+- Watchlist me **ATP (Average Traded Price)** volume-weighted (**VWAP**) hota hai: `Σ(((High + Low + Close) / 3) × Volume) / Σ(Volume)`.
+- MarketWatch **Settings (⚙)** se aap **Live last 1 hour (rolling 60m)** ya **This hour (12–1, 1–2… IST)** window chunein.
+- Jab **LTP > ATP** hota hai, **Blue** colour me **Teji** dikhta hai; jab **LTP < ATP** hota hai, **Red** colour me **Mandi** dikhta hai.
