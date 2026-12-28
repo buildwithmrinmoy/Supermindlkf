@@ -482,6 +482,8 @@ class BotSchedulerService:
 
     async def run_tick(self) -> None:
         t_now_ms = int(time.time() * 1000)
+        from app.services.workspace_engine import run_workspace_tick
+        await run_workspace_tick(self, t_now_ms)
         async with AsyncSessionLocal() as db:
             rows = (
                 await db.execute(

@@ -1,185 +1,39 @@
 {% extends "base.html" %}
 {% block title %}Strategy Bot · SuperMind LKF{% endblock %}
-
 {% block content %}
-<div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; border-bottom:1px solid #E5E5E5; padding-bottom:12px; margin-bottom:16px;">
-  <div>
-    <h1 style="margin:0; font-size:18px; font-weight:500; color:#444444;">Strategy Bot</h1>
-    <div style="font-size:11px; color:#9B9B9B;">Bot status, loss limits and recent signals for your account</div>
-  </div>
-  <div style="display:flex; flex-wrap:wrap; gap:8px;">
-    <button class="btn btn-primary btn-sm" onclick="bulkAction('START_ALL')">Start All Bots</button>
-    <button class="btn btn-kite btn-sm" onclick="bulkAction('STOP_ALL')">Stop All Bots</button>
-    <button class="btn btn-outline btn-sm" onclick="bulkAction('FORCE_DRY_RUN')">Force All Dry-Run</button>
-    <button class="btn btn-outline btn-sm" onclick="bulkAction('RESET_CIRCUIT_BREAKERS')">Reset loss counter</button>
-  </div>
-</div>
-
-<div class="card" style="margin-bottom:16px;">
-  <div class="card-header">
-    <h3 class="card-title">Bot status</h3>
-  </div>
-  <div class="table-wrap">
-    <table class="data-table">
-      <thead>
-        <tr>
-          <th>Account</th>
-          <th>Symbol · Lev</th>
-          <th>Preset</th>
-          <th>Exit Mode</th>
-          <th>Losses in a row</th>
-          <th>Last decision</th>
-          <th>State</th>
-          <th style="text-align:right;">Controls</th>
-        </tr>
-      </thead>
-      <tbody id="fleetMatrixBody"></tbody>
-    </table>
-  </div>
-</div>
-
-<div class="card">
-  <div class="card-header">
-    <div>
-      <h3 class="card-title">Recent bot signals</h3>
-      <div class="card-subtitle">Latest 40 checks. A side needs 4 of 5 points to trade</div>
+<link rel="stylesheet" href="/static/css/strategy.css?v=1" />
+<div class="sw" id="strategyWorkspace">
+  <header class="sw-heading"><div><div class="sw-eyebrow">TRADING WORKSPACE</div><h1>Strategy Bot <span class="sw-live" id="swConnection">Connecting</span></h1><p>Your strategies, positions and next trades. One clear view.</p></div><div class="sw-heading-actions"><button type="button" class="btn btn-outline" data-sw="pause-all">Pause all entries</button><button type="button" class="btn btn-primary" data-sw="new">＋ New strategy</button></div></header>
+  <div id="swError" class="sw-banner sw-error" role="alert" hidden></div>
+  <section class="sw-metrics" aria-label="Workspace overview">
+    <div><span>Running strategies</span><strong id="swRunning">—</strong><small id="swTotal">Loading your workspace</small></div><div><span>Open entries</span><strong id="swOpen">—</strong><small>Within your configured limits</small></div><div><span>Open profit / loss</span><strong id="swPnl">—</strong><small>Before closing fees</small></div><div><span>Next scheduled trade</span><strong id="swNext">—</strong><small id="swNextLabel">Server-managed schedule</small></div>
+  </section>
+  <section class="sw-create" aria-labelledby="swChooseTitle"><div class="sw-section-label"><h2 id="swChooseTitle">Choose your strategy</h2><span>Click a type to configure it</span></div><div class="sw-modes" id="swModes"></div></section>
+  <section class="sw-panel" aria-labelledby="swGridTitle"><div class="sw-panel-head"><div class="sw-panel-title"><h2 id="swGridTitle">My strategies</h2><span class="sw-count" id="swGridCount">0</span></div><div class="sw-grid-tools"><label class="sw-search"><span aria-hidden="true">⌕</span><input id="swSearch" type="search" placeholder="Search name or instrument" aria-label="Search strategies" /><kbd>/</kbd></label><select id="swStateFilter" aria-label="Filter strategies"><option value="all">All statuses</option><option value="running">Running</option><option value="paused">Paused / draft</option><option value="open">With open entries</option></select><button type="button" class="btn btn-outline btn-sm" data-sw="columns">Manage columns</button></div></div>
+    <div class="sw-grid-scroll" id="swGridWrap"><table class="sw-grid" id="swGrid"><caption class="sw-sr-only">Strategy summary. Use Manage columns to choose, rename and reorder columns.</caption><thead id="swGridHead"></thead><tbody id="swGridBody"><tr><td class="sw-empty">Loading strategies…</td></tr></tbody></table></div><div class="sw-grid-foot"><span id="swGridHint">Select a strategy to view its entries and activity.</span><span>Saving settings never places an order.</span></div></section>
+  <section class="sw-panel sw-detail" id="swDetail" hidden aria-labelledby="swDetailTitle"><div class="sw-panel-head"><div><h2 id="swDetailTitle">Strategy detail</h2><p id="swDetailReason"></p></div><div class="sw-heading-actions"><button class="btn btn-outline btn-sm" type="button" data-sw="edit-selected">Edit settings</button><button class="btn btn-outline btn-sm" type="button" data-sw="close-detail" aria-label="Close strategy detail">✕</button></div></div><div class="sw-detail-body" id="swDetailBody"></div></section>
+  <section class="sw-panel" aria-labelledby="swActivityTitle"><div class="sw-panel-head"><div class="sw-panel-title"><h2 id="swActivityTitle">Execution activity</h2><span class="sw-count" id="swEventCount">0</span></div><div class="sw-heading-actions"><label class="sw-check"><input type="checkbox" id="swOnlySelected" /> Selected strategy only</label><button class="btn btn-outline btn-sm" type="button" data-sw="refresh">Refresh</button></div></div><div class="sw-activity-scroll"><table class="sw-grid sw-activity"><thead><tr><th>Time (IST)</th><th>Strategy</th><th>Instrument</th><th>Action</th><th>Result</th><th>Details</th></tr></thead><tbody id="swActivityBody"></tbody></table></div></section>
+  <details class="sw-indicator-tools">
+    <summary>Existing indicator bot &amp; recent signals <span>EMA · RSI · range · funding</span></summary>
+    <div class="sw-panel"><div class="sw-panel-head"><h2>Account indicator bot</h2><span class="sw-muted">Runs separately from your workspace strategies</span></div>
+      <div class="sw-heading-actions" style="padding:12px 16px"><button type="button" class="btn btn-outline btn-sm" data-sw="indicator-bulk" data-bulk="START_ALL">Start all indicator bots</button><button type="button" class="btn btn-outline btn-sm" data-sw="indicator-bulk" data-bulk="STOP_ALL">Stop all indicator bots</button><button type="button" class="btn btn-outline btn-sm" data-sw="indicator-bulk" data-bulk="FORCE_DRY_RUN">Force all Dry-Run</button><button type="button" class="btn btn-outline btn-sm" data-sw="indicator-bulk" data-bulk="RESET_CIRCUIT_BREAKERS">Reset all loss counters</button></div>
+      <div id="swIndicatorAccounts"></div><div class="sw-activity-scroll"><table class="sw-grid"><thead><tr><th>Account</th><th>Instrument</th><th>Decision</th><th>Reason</th><th>Buy / Sell score</th><th>Price</th><th>EMA spread</th><th>RSI-14</th><th>24h range</th></tr></thead><tbody id="swSignals"></tbody></table></div>
     </div>
-    <button class="btn btn-outline btn-sm" onclick="loadSignals()">Refresh</button>
-  </div>
-  <div class="table-wrap">
-    <table class="data-table">
-      <thead>
-        <tr>
-          <th>Account</th>
-          <th>Symbol</th>
-          <th>Decision</th>
-          <th>Reason</th>
-          <th>Points (buy / sell)</th>
-          <th>Price</th>
-          <th>EMA spread</th>
-          <th>RSI-14</th>
-          <th>24h range</th>
-        </tr>
-      </thead>
-      <tbody id="signalsBody"></tbody>
-    </table>
-  </div>
+  </details>
 </div>
+<dialog id="swEditor" class="sw-dialog" aria-labelledby="swEditorTitle"><form id="swForm">
+  <header class="sw-dialog-head"><div><div class="sw-eyebrow" id="swEditorEyebrow">NEW STRATEGY</div><h2 id="swEditorTitle">Configure strategy</h2></div><button type="button" class="sw-icon-btn" data-sw="cancel-editor" aria-label="Close strategy editor">✕</button></header>
+  <div class="sw-editor-modes" id="swEditorModes" aria-label="Strategy type"></div>
+  <div class="sw-editor-layout"><div class="sw-editor-fields">
+    <div id="swEditorError" class="sw-banner sw-error" role="alert" hidden></div>
+    <fieldset class="sw-fieldset"><legend><span>01</span> General</legend><div class="sw-fields-2"><label class="sw-field">Strategy name<input name="name" required maxlength="80" placeholder="e.g. BTC · 3 minute entries" /></label><label class="sw-field">Account<select name="account_id" required></select></label><label class="sw-field">Instrument<select name="symbol" required></select></label><label class="sw-field">Leverage <span class="sw-unit">×</span><input name="leverage" type="number" min="1" step="1" required /><small id="swLeverageHint"></small></label></div><div class="sw-field"><span>Trade direction</span><div class="sw-direction" role="group" aria-label="Trade direction"><label><input type="radio" name="direction" value="BUY" /><span>↗ Buy</span></label><label><input type="radio" name="direction" value="SELL" /><span>↘ Sell</span></label><label><input type="radio" name="direction" value="BOTH" /><span>↕ Buy &amp; Sell</span></label></div></div></fieldset>
+    <fieldset class="sw-fieldset"><legend><span>02</span> Entry &amp; timing</legend><div class="sw-fields-2"><label class="sw-field">Order quantity<input name="quantity" type="number" min="0.00000001" step="any" required /><small id="swQuantityHint">Quantity in base units</small></label><label class="sw-field" id="swFixedPriceField">Fixed reference price<input name="fixed_price" type="number" min="0" step="any" /><small>Entry reference for FIXED</small></label></div><div class="sw-schedule-box"><label class="sw-check"><input name="fixed_min_enabled" type="checkbox" /><span><strong>Fixed Min</strong><small>One trade attempt at each interval</small></span></label><label class="sw-interval">Every <input name="interval_minutes" type="number" min="1" max="1440" step="1" required /> minutes</label></div>
+    <div class="sw-field"><div class="sw-label-row"><span>Fixed Difference</span><span class="sw-linked">↔ Linked values</span></div><div class="sw-linked-inputs"><label><span class="sw-sr-only">Fixed Difference percent</span><input name="difference_pct" type="number" min="0" max="99" step="any" /><span>%</span></label><span class="sw-equals" aria-hidden="true">↔</span><label><span class="sw-sr-only">Fixed Difference amount</span><input name="difference_amount" type="number" min="0" step="any" /><span class="sw-amount-label">₹ / unit</span></label></div><small id="swDifferenceHint">Reference price × percentage. Currency effect is shown in the preview.</small></div></fieldset>
+    <fieldset class="sw-fieldset"><legend><span>03</span> Targets &amp; position limits</legend><div class="sw-field"><div class="sw-label-row"><span>Buy &amp; Sell Target</span><span class="sw-linked">One target · both directions</span></div><div class="sw-linked-inputs"><label><span class="sw-sr-only">Buy and Sell Target percent</span><input name="target_pct" type="number" min="0.000001" max="99" step="any" /><span>%</span></label><span class="sw-equals" aria-hidden="true">↔</span><label><span class="sw-sr-only">Buy and Sell Target amount</span><input name="target_amount" type="number" min="0" step="any" /><span class="sw-amount-label">₹ / unit</span></label></div><small>Above a buy entry or below a sell entry. Before fees.</small></div><div class="sw-fields-3"><label class="sw-field">Stop loss <span class="sw-unit">%</span><input name="stop_loss_pct" type="number" min="0" max="99" step="any" /><small>0 disables the price stop</small></label><label class="sw-field">Max open entries<input name="max_open_entries" type="number" min="1" max="20" step="1" /><small>Caps added entries</small></label><label class="sw-field">Total order limit<input name="max_orders" type="number" min="1" max="100000" step="1" /><small>Across restarts</small></label></div></fieldset>
+    <details class="sw-advanced"><summary>Advanced controls <span>Trailing exits, sizing, timing &amp; legacy parameters</span></summary><div class="sw-advanced-body" id="swAdvancedFields"></div></details><label class="sw-field sw-notes">Strategy notes<textarea name="notes" maxlength="1000" rows="2" placeholder="Optional: why you are using these settings"></textarea></label><div class="sw-rule-review"><label class="sw-check"><input name="rules_acknowledged" type="checkbox" /><span>I have reviewed the entry rule and position limits shown in the preview.</span></label><small>Required before starting. Saving creates a paused strategy.</small></div>
+  </div><aside class="sw-preview" aria-labelledby="swPreviewTitle"><div class="sw-preview-head"><h3 id="swPreviewTitle">Trade preview</h3><span id="swPreviewMode" class="sw-badge">DRY-RUN</span></div><div class="sw-preview-price"><span id="swPreviewSymbol">—</span><strong id="swPreviewPrice">—</strong><small id="swPreviewTime">Waiting for market price</small></div><dl id="swPreviewNumbers"></dl><div class="sw-preview-rule"><span class="sw-eyebrow">HOW THIS STRATEGY TRADES</span><p id="swRuleText"></p></div><div class="sw-preview-note" id="swPreviewNote">Estimates update as you edit. No order is placed by saving.</div><a href="/positions" class="sw-preview-link">View account positions ↗</a></aside></div>
+  <footer class="sw-dialog-foot"><div class="sw-fee-summary" aria-live="polite"><span class="sw-fee-title">ESTIMATED ROUND TRIP <small id="swFeeSurcharge">+ 25% custom surcharge</small></span><div><span>Maker <strong id="swMakerFee">—</strong></span><span>Taker <strong id="swTakerFee">—</strong></span></div><small id="swPreviewProblem">Excludes funding, slippage and liquidation charges.</small></div><div class="sw-heading-actions"><button type="button" class="btn btn-outline" data-sw="cancel-editor">Cancel</button><button type="submit" class="btn btn-primary" id="swSave">Save strategy</button></div></footer>
+</form></dialog>
+<dialog id="swColumns" class="sw-dialog sw-columns-dialog" aria-labelledby="swColumnsTitle"><header class="sw-dialog-head"><div><div class="sw-eyebrow">MAIN TRADING GRID</div><h2 id="swColumnsTitle">Manage columns</h2><p>Choose what matters. Put it where you need it.</p></div><button type="button" class="sw-icon-btn" data-sw="cancel-columns" aria-label="Close column manager">✕</button></header><div class="sw-columns-tools"><input type="search" id="swColumnSearch" placeholder="Find a column…" aria-label="Find a column" /><div class="sw-heading-actions"><button type="button" class="sw-text-btn" data-sw="select-columns">Select all</button><button type="button" class="sw-text-btn" data-sw="clear-columns">Deselect all</button></div></div><div class="sw-column-labels"><span>Visible · display name</span><span>Order</span></div><div class="sw-column-list" id="swColumnList"></div><footer class="sw-columns-foot"><button class="sw-text-btn" type="button" data-sw="reset-columns">Reset defaults</button><label class="sw-check"><input type="checkbox" id="swCompact" /> Compact rows</label><div class="sw-heading-actions"><button class="btn btn-outline" type="button" data-sw="cancel-columns">Cancel</button><button class="btn btn-primary" type="button" data-sw="save-columns" id="swSaveColumns">Save columns</button></div></footer></dialog>
 {% endblock %}
-
-{% block scripts %}
-<script>
-  async function loadFleet() {
-    const accounts = await NiyamPortal.loadAccounts();
-    const tbody = document.getElementById("fleetMatrixBody");
-    tbody.innerHTML = accounts
-      .map((a) => {
-        const c = a.bot_config || {};
-        const r = a.runtime_state || {};
-        const decClass = r.last_decision === "LONG" ? "pill-green" : r.last_decision === "SHORT" ? "pill-red" : "pill-neutral";
-        return `
-        <tr>
-          <td style="font-weight:600;">${NiyamPortal.escapeHtml(a.label)}</td>
-          <td class="num">${c.symbol} · ${c.leverage}x (Q=${c.order_quantity})</td>
-          <td style="font-size:11px;">${c.preset_name.replaceAll("_", " ").toLowerCase()}</td>
-          <td style="font-size:11px;">${c.exit_mode === "TAKE_PROFIT_ONLY" ? "Take-Profit Only" : "Profit + Stop Loss"}</td>
-          <td class="num">${r.l_consecutive} / ${c.max_consecutive_losses}</td>
-          <td><span class="pill ${decClass}">${r.last_decision}</span> <span class="text-muted" style="font-size:11px;">${r.last_reason_text}</span></td>
-          <td><span class="pill ${c.bot_enabled ? "pill-green" : "pill-neutral"}">${c.bot_enabled ? "RUNNING" : "IDLE"}</span></td>
-          <td style="text-align:right; white-space:nowrap;">
-            <button class="btn btn-outline btn-sm" onclick="toggleBot(${a.id}, ${!c.bot_enabled})">${c.bot_enabled ? "Stop" : "Start"}</button>
-            <button class="btn btn-outline btn-sm" onclick="runOnce(${a.id})">Run 1x</button>
-          </td>
-        </tr>`;
-      })
-      .join("");
-  }
-
-  async function loadSignals() {
-    const res = await NiyamPortal.apiFetch("/api/bot/signals?limit=40");
-    const rows = res.signals || [];
-    const tbody = document.getElementById("signalsBody");
-    if (!rows.length) {
-      tbody.innerHTML = `<tr><td colspan="9" class="text-muted">No bot signals recorded yet.</td></tr>`;
-      return;
-    }
-    tbody.innerHTML = rows
-      .map((s) => {
-        const cls = s.decision === "LONG" ? "pill-green" : s.decision === "SHORT" ? "pill-red" : "pill-neutral";
-        return `
-        <tr>
-          <td style="font-weight:500;">${NiyamPortal.escapeHtml(s.account_label)}</td>
-          <td>${s.symbol}</td>
-          <td><span class="pill ${cls}">${s.decision}</span></td>
-          <td style="font-size:11px;">${s.reason_text}</td>
-          <td class="num">${s.s_long}/5 · ${s.s_short}/5</td>
-          <td class="num">${s.symbol.endsWith("USDT") ? "$" : "₹"}${NiyamPortal.fmtPrice(s.price, s.symbol)}</td>
-          <td class="num">${NiyamPortal.redNegatives(NiyamPortal.fmtPct(s.spread_pct, 3))}</td>
-          <td class="num">${s.rsi_14 !== null ? s.rsi_14.toFixed(1) : "--"}</td>
-          <td class="num">${s.range_r !== null ? s.range_r.toFixed(2) : "--"}</td>
-        </tr>`;
-      })
-      .join("");
-  }
-
-  // Runs an action, shows any failure, then redraws the page.
-  async function act(work) {
-    try {
-      await work();
-    } catch (err) {
-      NiyamUI.toast(err.message, "error");
-    }
-    await Promise.all([loadFleet(), loadSignals()]);
-  }
-
-  // Live accounts trade real money, so starting or running them is always confirmed.
-  async function confirmLive(accounts, title) {
-    const live = accounts.filter((a) => a.bot_config && !a.bot_config.dry_run);
-    if (!live.length) return true;
-    return NiyamUI.confirm({
-      title,
-      message: `LIVE mode is on for ${live.map((a) => a.label).join(", ")}. The bot can place real orders.`,
-      confirmText: "Yes, trade live",
-      danger: true,
-    });
-  }
-
-  async function toggleBot(id, enable) {
-    const acct = NiyamPortal.accounts.filter((a) => a.id === id);
-    if (enable && !(await confirmLive(acct, "Start the live bot?"))) return;
-    await act(() => NiyamPortal.apiFetch(`/api/bot/${id}/${enable ? "start" : "stop"}`, { method: "POST" }));
-  }
-
-  async function runOnce(id) {
-    const acct = NiyamPortal.accounts.filter((a) => a.id === id);
-    if (!(await confirmLive(acct, "Run one live cycle?"))) return;
-    await act(() => NiyamPortal.apiFetch(`/api/bot/${id}/run-once`, { method: "POST" }));
-  }
-
-  async function bulkAction(action) {
-    const labels = {
-      START_ALL: "Start all bots",
-      STOP_ALL: "Stop all bots",
-      FORCE_DRY_RUN: "Switch all to Dry-Run",
-      RESET_CIRCUIT_BREAKERS: "Reset all loss counters",
-    };
-    const ok = await NiyamUI.confirm({
-      title: `${labels[action]}?`,
-      message: "This applies to all your accounts.",
-      confirmText: labels[action],
-    });
-    if (!ok) return;
-    if (action === "START_ALL" && !(await confirmLive(NiyamPortal.accounts, "Start live bots?"))) return;
-    await act(() =>
-      NiyamPortal.apiFetch("/api/bot/bulk-action", { method: "POST", body: JSON.stringify({ action }) })
-    );
-  }
-
-  window.addEventListener("niyam:ready", async () => {
-    await Promise.all([loadFleet(), loadSignals()]);
-  });
-  window.addEventListener("niyam:botTick", async () => {
-    await Promise.all([loadFleet(), loadSignals()]);
-  });
-</script>
-{% endblock %}
+{% block scripts %}<script src="/static/js/strategy_bot.js?v=1"></script>{% endblock %}

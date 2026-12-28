@@ -1,6 +1,7 @@
 import asyncio
 import logging
 import time
+from decimal import Decimal
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -322,6 +323,29 @@ async def _close_locked(payload: ClosePositionRequest, db: AsyncSession) -> dict
     trade = (await db.execute(select(Trade).where(and_(*filters)))).scalars().first()
     if not trade:
         raise HTTPException(status_code=404, detail="Open position not found")
+
+    from app.models import WorkspacePosition, WorkspaceStrategy, WorkspaceExecution
+    from app.services.strategy_settings import StrategySettings
+    from app.services.workspace_engine import execute_intent, uncertain_account, next_exit_slot
+    position = await db.scalar(select(WorkspacePosition).where(WorkspacePosition.trade_id == trade.id))
+    if position:
+        if await uncertain_account(db, acct.id):
+            raise HTTPException(409, "An order outcome needs review. Check exchange positions and fills before submitting another close.")
+        strategy = await db.get(WorkspaceStrategy, position.strategy_id)
+        slot = await next_exit_slot(db, strategy.id, trade.id)
+        if not slot:
+            raise HTTPException(409, "This exit was already submitted. Refresh positions before continuing.")
+        ticker = await bot_scheduler.market.get_ticker_cached(trade.symbol)
+        spec = await bot_scheduler.contracts.get(trade.symbol)
+        if not spec:
+            raise HTTPException(503, "Contract details unavailable. Try again shortly.")
+        await execute_intent(db, bot_scheduler, acct, strategy, StrategySettings(**strategy.settings), spec,
+            Decimal(str(ticker["markPrice"])), int(time.time() * 1000), slot, trade)
+        await db.refresh(trade)
+        if trade.status != "CLOSED":
+            raise HTTPException(409, "The close needs exchange review. Automatic retries are paused.")
+        return {"status": "closed", "trade_id": trade.id, "pnl_realized": float(trade.pnl_realized or 0),
+            "pnl_net": float(trade.pnl_net or 0), "l_consecutive": strategy.losses}
 
     ticker = await bot_scheduler.market.get_ticker_cached(trade.symbol)
     rt = acct.runtime_state

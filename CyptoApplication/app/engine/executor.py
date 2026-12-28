@@ -402,6 +402,15 @@ async def run_account_cycle(
 ) -> Dict[str, Any]:
     """Execute one full 4-stage pipeline tick for a single account."""
     symbol = config.symbol
+    # Workspace entries have their own target and exit monitor, including multiple layers.
+    from app.models import WorkspacePosition, WorkspaceStrategy
+    from app.services.workspace_engine import uncertain_account
+    owned = await db.scalar(select(WorkspacePosition.id).join(Trade, Trade.id == WorkspacePosition.trade_id)
+        .where(Trade.account_id == account.id, Trade.symbol == symbol, Trade.status == "OPEN").limit(1))
+    active_workspace = await db.scalar(select(WorkspaceStrategy.id).where(WorkspaceStrategy.account_id == account.id,
+        WorkspaceStrategy.symbol == symbol, WorkspaceStrategy.enabled.is_(True)).limit(1))
+    if owned or active_workspace or await uncertain_account(db, account.id):
+        return {"account_id": account.id, "action": "WORKSPACE_MANAGED"}
     mark_price = float(ticker.get("markPrice") or ticker.get("lastPrice") or (prices[-1] if prices else 0.0))
     high_24h = float(ticker["highPrice"]) if ticker.get("highPrice") else None
     low_24h = float(ticker["lowPrice"]) if ticker.get("lowPrice") else None

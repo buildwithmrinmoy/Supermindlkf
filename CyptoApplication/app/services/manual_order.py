@@ -92,6 +92,9 @@ async def prepare_manual_order(
     if not acct or not acct.bot_config:
         raise HTTPException(status_code=404, detail="Account not found")
     config = acct.bot_config
+    from app.services.workspace_engine import uncertain_account
+    if await uncertain_account(db, acct.id):
+        raise HTTPException(409, "A strategy order needs review. Reconcile exchange positions and fills before placing another order.")
     symbol = payload.symbol.upper().strip()
     leverage = payload.leverage or config.leverage
     spec = await scheduler.contracts.get(symbol)

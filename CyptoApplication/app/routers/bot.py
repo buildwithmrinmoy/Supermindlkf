@@ -142,6 +142,8 @@ async def start_bot(
     if not acct or not acct.bot_config:
         raise HTTPException(status_code=404, detail="Account or config not found")
     acct.bot_config.bot_enabled = True
+    from app.services.workspace_engine import ensure_indicator_available
+    await ensure_indicator_available(db, acct.id, acct.bot_config.symbol)
     await db.commit()
     return {"account_id": account_id, "bot_enabled": True}
 
@@ -203,6 +205,11 @@ async def bulk_bot_action(
         )
     ).scalars().all()
     affected = 0
+    if payload.action == "START_ALL":
+        from app.services.workspace_engine import ensure_indicator_available
+        for acct in accts:
+            if acct.bot_config:
+                await ensure_indicator_available(db, acct.id, acct.bot_config.symbol)
     for acct in accts:
         if payload.action == "START_ALL" and acct.bot_config:
             acct.bot_config.bot_enabled = True
@@ -257,6 +264,9 @@ async def _run_cycle_locked(account_id: int, db: AsyncSession) -> dict:
     ).scalar_one()
     if not acct.bot_config:
         raise HTTPException(status_code=404, detail="Account not found")
+
+    from app.services.workspace_engine import ensure_indicator_available
+    await ensure_indicator_available(db, acct.id, acct.bot_config.symbol)
 
     if acct.runtime_state is None:
         acct.runtime_state = AccountRuntimeState(account_id=acct.id)

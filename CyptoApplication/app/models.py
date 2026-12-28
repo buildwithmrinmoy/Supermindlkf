@@ -145,6 +145,59 @@ class UserPreference(Base):
     )
 
 
+class WorkspaceStrategy(Base):
+    """Independent strategy settings; legacy account bot configuration stays intact."""
+
+    __tablename__ = "workspace_strategies"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    account_id: Mapped[int] = mapped_column(ForeignKey("trading_accounts.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(80))
+    symbol: Mapped[str] = mapped_column(String(24))
+    kind: Mapped[str] = mapped_column(String(16))
+    settings: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    revision: Mapped[int] = mapped_column(Integer, default=1)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=False)
+    dry_run: Mapped[bool] = mapped_column(Boolean, default=True)
+    anchor_price: Mapped[Optional[Decimal]] = mapped_column(Numeric(24, 8), nullable=True)
+    anchor_ms: Mapped[int] = mapped_column(BigInteger, default=0)
+    next_due_ms: Mapped[int] = mapped_column(BigInteger, default=0)
+    entry_count: Mapped[int] = mapped_column(Integer, default=0)
+    losses: Mapped[int] = mapped_column(Integer, default=0)
+    last_closed_ms: Mapped[int] = mapped_column(BigInteger, default=0)
+    last_entry_ms: Mapped[int] = mapped_column(BigInteger, default=0)
+    last_close_price: Mapped[Optional[Decimal]] = mapped_column(Numeric(24, 8), nullable=True)
+    basket_exit: Mapped[bool] = mapped_column(Boolean, default=False)
+    trade_id: Mapped[Optional[int]] = mapped_column(ForeignKey("trades.id", ondelete="SET NULL"), nullable=True)
+    last_status: Mapped[str] = mapped_column(String(32), default="DRAFT")
+    last_reason: Mapped[str] = mapped_column(String(300), default="Saved. Review the entry rule before starting.")
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, onupdate=utc_now)
+
+
+class WorkspaceExecution(Base):
+    """A durable intent is committed before sending any order. Never retry an unknown intent."""
+
+    __tablename__ = "workspace_executions"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    strategy_id: Mapped[int] = mapped_column(ForeignKey("workspace_strategies.id", ondelete="CASCADE"), index=True)
+    slot: Mapped[str] = mapped_column(String(80))
+    action: Mapped[str] = mapped_column(String(16))
+    status: Mapped[str] = mapped_column(String(32))
+    reason: Mapped[str] = mapped_column(String(300))
+    revision: Mapped[int] = mapped_column(Integer)
+    trade_id: Mapped[Optional[int]] = mapped_column(ForeignKey("trades.id", ondelete="SET NULL"), nullable=True)
+    created_at_ms: Mapped[int] = mapped_column(BigInteger)
+    details: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    __table_args__ = (UniqueConstraint("strategy_id", "slot", name="uq_workspace_strategy_slot"),)
+
+
+class WorkspacePosition(Base):
+    __tablename__ = "workspace_positions"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    strategy_id: Mapped[int] = mapped_column(ForeignKey("workspace_strategies.id", ondelete="CASCADE"), index=True)
+    trade_id: Mapped[int] = mapped_column(ForeignKey("trades.id", ondelete="CASCADE"), unique=True)
+    peak_price: Mapped[Decimal] = mapped_column(Numeric(24, 8))
+
+
 class StrategySignal(Base):
     __tablename__ = "strategy_signals"
 

@@ -9,6 +9,7 @@ from app.database import get_db
 from app.dependencies import require_pin_unlocked
 from app.models import User, UserPreference
 from app.services.scheduler import WATCHLIST_INR_SYMBOLS, bot_scheduler
+from app.services.strategy_settings import GridPreferences
 
 router = APIRouter(prefix="/api/preferences", tags=["preferences"])
 
@@ -79,6 +80,7 @@ class PriceAlert(BaseModel):
 
 
 class Preferences(BaseModel):
+    strategy_grid: GridPreferences = Field(default_factory=GridPreferences)
     market_watch: MarketWatchPrefs = Field(default_factory=MarketWatchPrefs)
     chart: ChartPrefs = Field(default_factory=ChartPrefs)
     alerts: list[PriceAlert] = Field(default_factory=list, max_length=30)

@@ -19,6 +19,7 @@ from app.routers import (
     positions,
     preferences,
     system,
+    strategies,
     ws,
 )
 from app.services.redis_cache import redis_cache
@@ -71,6 +72,7 @@ app.include_router(pages.router)
 app.include_router(auth.router)
 app.include_router(accounts.router)
 app.include_router(bot.router)
+app.include_router(strategies.router)
 app.include_router(positions.router)
 app.include_router(history.router)
 app.include_router(preferences.router)

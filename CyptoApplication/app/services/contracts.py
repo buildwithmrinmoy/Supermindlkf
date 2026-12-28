@@ -28,6 +28,7 @@ class ContractSpec:
     price_precision: int
     taker_fee_rate: float  # fraction: 0.001 == 0.1%
     maintenance_tiers: tuple  # ((leverage_from, leverage_to, pct_of_margin), ...)
+    maker_fee_rate: Optional[float] = None
 
     @property
     def qty_step(self) -> float:
@@ -52,6 +53,7 @@ class ContractSpec:
             "min_notional": self.min_notional,
             "price_precision": self.price_precision,
             "taker_fee_rate": self.taker_fee_rate,
+            "maker_fee_rate": self.maker_fee_rate,
         }
 
 
@@ -75,6 +77,7 @@ def parse_contract(raw: Dict[str, Any]) -> ContractSpec:
         min_notional=float((filters.get("MIN_NOTIONAL") or {}).get("notional") or 0),
         price_precision=int(raw["pricePrecision"]),
         taker_fee_rate=float(raw["takerFee"]) / 100.0,  # exchange quotes percent
+        maker_fee_rate=float(raw["makerFee"]) / 100.0 if raw.get("makerFee") is not None else None,
         maintenance_tiers=tiers,
     )
 
