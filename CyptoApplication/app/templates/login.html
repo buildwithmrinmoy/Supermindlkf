@@ -39,9 +39,9 @@
       <section id="portalAccess" style="display:{{ 'block' if step == 'pin' else 'none' }};" aria-label="Portal account access">
       <button type="button" id="backToChoices" class="access-back">← Choose access method</button>
       <div id="niyamConnectionNote" class="access-notice" hidden><strong>Step 1 · Sign into this portal</strong><p>Next, connect or verify your Niyam API keys in My Account. The password and PIN here belong to this portal, not Niyam. Direct Niyam password/PIN login is not currently available.</p></div>
-      <!-- Portal Sign In / Create Account -->
+      <!-- Registration is separate from the sign-in-only Niyam connection flow. -->
       <div id="stepLogin" style="display: {{ 'none' if step == 'pin' else 'block' }};">
-        <div style="display:flex; border-bottom:1px solid #EEEEEE; margin-bottom:14px;">
+        <div id="portalAuthTabs" style="display:flex; border-bottom:1px solid #EEEEEE; margin-bottom:14px;">
           <button type="button" id="tabSignInBtn" onclick="switchAuthTab('login')" style="flex:1; padding:8px; background:none; border:none; border-bottom:2px solid #FF5722; font-weight:600; font-size:13px; color:#444444; cursor:pointer;">Sign In</button>
           <button type="button" id="tabRegisterBtn" onclick="switchAuthTab('register')" style="flex:1; padding:8px; background:none; border:none; border-bottom:2px solid transparent; font-weight:500; font-size:13px; color:#9B9B9B; cursor:pointer;">Create Account</button>
         </div>
@@ -228,7 +228,7 @@
     const registerError = document.getElementById("registerError");
 
     function switchAuthTab(mode) {
-      const isReg = mode === "register";
+      const isReg = mode === "register" && window.authChoice !== "niyam";
       loginForm.style.display = isReg ? "none" : "block";
       registerForm.style.display = isReg ? "block" : "none";
       tabSignInBtn.style.borderBottomColor = isReg ? "transparent" : "#FF5722";
@@ -241,6 +241,7 @@
 
     registerForm.addEventListener("submit", async (e) => {
       e.preventDefault();
+      if (window.authChoice === "niyam") return;
       registerError.textContent = "";
       try {
         const mobileVal = document.getElementById("regMobile").value.trim();
@@ -277,6 +278,6 @@
       stepLogin.style.display = "block";
     });
   </script>
-  <script src="/static/js/access.js?v=1"></script>
+  <script src="/static/js/access.js?v=2"></script>
 </body>
 </html>

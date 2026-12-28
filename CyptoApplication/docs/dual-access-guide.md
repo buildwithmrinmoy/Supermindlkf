@@ -21,7 +21,7 @@ Demo is different from an authenticated real-account user's Dry-Run mode. Connec
 ## Connect Niyam
 
 1. Choose Connect Niyam.
-2. Sign into this portal, or create a portal account. The password and four-digit PIN in this step are explicitly **portal** credentials.
+2. Sign into your existing portal account. Connect Niyam is sign-in only and has no Create Account section. The password and four-digit PIN in this step are explicitly **portal** credentials.
 3. In My Account, connect your own Niyam API key/secret. Existing stored keys remain attached to their existing owner; `.env` seed keys are never copied into new guest or user accounts.
 4. Use **Test API** to verify unsigned market access and signed positions access without placing a test order.
 5. The Positions page includes a separate **Positions reported by Niyam** read-only snapshot. Refreshing it reads the account's private positions, including positions not created by this portal. Missing response fields display Unavailable. The original managed-position table remains separate.

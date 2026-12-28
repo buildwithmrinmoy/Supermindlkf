@@ -3,18 +3,35 @@
   const $ = id => document.getElementById(id);
   if ($('authChoices')) {
     if($('demoStartingFunds')) $('demoStartingFunds').textContent='₹'+Number($('demoStartingFunds').dataset.value).toLocaleString('en-IN');
+    const connectionReturn='/accounts?connect=niyam';
+    const applyPortalMode=niyam=>{
+      window.authChoice=niyam?'niyam':'portal';
+      $('niyamConnectionNote').hidden=!niyam;
+      $('portalAuthTabs').hidden=niyam;
+      $('tabRegisterBtn').hidden=niyam;
+      $('registerForm').hidden=niyam;
+      switchAuthTab('login');
+    };
     const showPortal = niyam => {
-      window.authChoice = niyam ? 'niyam' : 'portal';
+      applyPortalMode(niyam);
       $('authChoices').style.display = 'none';
       $('portalAccess').style.display = 'block';
-      $('niyamConnectionNote').hidden = !niyam;
+      const url = new URL(location.href);
       if (niyam) {
-        const url = new URL(location.href);
-        url.searchParams.set('next', '/accounts?connect=niyam');
-        history.replaceState(null, '', url);
+        url.searchParams.set('access','niyam');
+        url.searchParams.set('next',connectionReturn);
+      } else {
+        url.searchParams.delete('access');
+        if(url.searchParams.get('next')===connectionReturn)url.searchParams.delete('next');
       }
+      history.replaceState(null,'',url);
       $('loginIdentifier').focus();
     };
+    const initialUrl=new URL(location.href);
+    if(initialUrl.searchParams.get('access')==='niyam'||initialUrl.searchParams.get('next')===connectionReturn){
+      if($('stepPin').style.display==='block')applyPortalMode(true);
+      else showPortal(true);
+    }
     $('connectNiyam').addEventListener('click', () => showPortal(true));
     $('operatorSignIn').addEventListener('click', () => showPortal(false));
     $('backToChoices').addEventListener('click', async () => {
@@ -22,6 +39,9 @@
       document.querySelectorAll('input[type=password]').forEach(el => el.value='');
       $('portalAccess').style.display='none'; $('authChoices').style.display='block';
       $('stepPin').style.display='none'; $('stepLogin').style.display='block';
+      const url=new URL(location.href);url.searchParams.delete('access');
+      if(url.searchParams.get('next')===connectionReturn)url.searchParams.delete('next');
+      history.replaceState(null,'',url);
       $('connectNiyam').focus();
     });
     $('enterDemo').addEventListener('click', async () => {
