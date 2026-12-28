@@ -78,6 +78,8 @@ async def update_bot_config(
         )
 
     cfg = acct.bot_config
+    from app.services.demo import assert_execution_mode
+    await assert_execution_mode(db, acct.id, live=not payload.dry_run)
     going_live = not payload.dry_run and (cfg is None or cfg.dry_run)
     if going_live and not payload.confirm_live:
         raise HTTPException(
@@ -141,6 +143,12 @@ async def start_bot(
     ).scalar_one_or_none()
     if not acct or not acct.bot_config:
         raise HTTPException(status_code=404, detail="Account or config not found")
+    if not acct.bot_config.dry_run:
+        from app.services.balances import entry_funds
+        try:
+            await entry_funds(db, acct, False, bot_scheduler.niyam, await bot_scheduler.market.get_usd_inr_rate())
+        except EXCHANGE_FAILURES as exc:
+            raise to_http_error(exc) from exc
     acct.bot_config.bot_enabled = True
     from app.services.workspace_engine import ensure_indicator_available
     await ensure_indicator_available(db, acct.id, acct.bot_config.symbol)
@@ -210,6 +218,14 @@ async def bulk_bot_action(
         for acct in accts:
             if acct.bot_config:
                 await ensure_indicator_available(db, acct.id, acct.bot_config.symbol)
+                from app.services.demo import assert_execution_mode
+                await assert_execution_mode(db, acct.id, live=not acct.bot_config.dry_run)
+                if not acct.bot_config.dry_run:
+                    from app.services.balances import entry_funds
+                    try:
+                        await entry_funds(db, acct, False, bot_scheduler.niyam, await bot_scheduler.market.get_usd_inr_rate())
+                    except EXCHANGE_FAILURES as exc:
+                        raise to_http_error(exc) from exc
     for acct in accts:
         if payload.action == "START_ALL" and acct.bot_config:
             acct.bot_config.bot_enabled = True
@@ -265,9 +281,10 @@ async def _run_cycle_locked(account_id: int, db: AsyncSession) -> dict:
     if not acct.bot_config:
         raise HTTPException(status_code=404, detail="Account not found")
 
+    from app.services.demo import assert_execution_mode
+    await assert_execution_mode(db, acct.id, live=not acct.bot_config.dry_run)
     from app.services.workspace_engine import ensure_indicator_available
     await ensure_indicator_available(db, acct.id, acct.bot_config.symbol)
-
     if acct.runtime_state is None:
         acct.runtime_state = AccountRuntimeState(account_id=acct.id)
         db.add(acct.runtime_state)

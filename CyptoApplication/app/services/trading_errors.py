@@ -9,8 +9,10 @@ from app.engine.risk_guards import RiskGuardResult
 from app.services.contracts import ContractSpec
 from app.services.currency import CurrencyRateUnavailable
 from app.services.niyam_client import NiyamAPIError, OrderOutcomeUnknown
+from app.services.balances import LiveBalanceUnavailable
 
 EXCHANGE_FAILURES = (
+    LiveBalanceUnavailable,
     NiyamAPIError,
     OrderOutcomeUnknown,
     CurrencyRateUnavailable,
@@ -58,6 +60,8 @@ def describe_guard(
 
 
 def to_http_error(exc: Exception, action: str = "order") -> HTTPException:
+    if isinstance(exc, LiveBalanceUnavailable):
+        return HTTPException(503, str(exc))
     if isinstance(exc, OrderOutcomeUnknown):
         return HTTPException(
             504,

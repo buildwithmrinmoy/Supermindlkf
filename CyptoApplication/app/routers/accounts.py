@@ -8,7 +8,7 @@ from sqlalchemy.orm import selectinload
 
 from app.database import get_db
 from app.dependencies import require_pin_unlocked
-from app.models import AccountRuntimeState, BotConfig, TradingAccount, User
+from app.models import AccountRuntimeState, BotConfig, TradingAccount, User, DemoIdentity
 from app.schemas import AccountCreateRequest, AccountUpdateRequest
 from app.security import (
     decrypt_api_credential,
@@ -19,8 +19,27 @@ from app.config import get_settings
 from app.services.niyam_client import NiyamAPIError, classify_niyam_error
 from app.services.scheduler import bot_scheduler
 from app.services.signal_explainer import reason_text
+from app.services.trading_errors import EXCHANGE_FAILURES, to_http_error
+from app.services.niyam_client import position_symbol
 
 router = APIRouter(prefix="/api/accounts", tags=["accounts"])
+
+
+@router.get("/{account_id}/exchange-positions")
+async def exchange_positions(account_id: int, user: User = Depends(require_pin_unlocked), db: AsyncSession = Depends(get_db)):
+    if await db.get(DemoIdentity, user.id):
+        raise HTTPException(403, "Demo has no private exchange access.")
+    account = await db.scalar(select(TradingAccount).where(TradingAccount.id == account_id, TradingAccount.user_id == user.id))
+    if not account:
+        raise HTTPException(404, "Account not found")
+    try:
+        rows = await bot_scheduler.niyam.get_open_positions(decrypt_api_credential(account.api_key_encrypted),
+            decrypt_api_credential(account.api_secret_encrypted))
+    except EXCHANGE_FAILURES as exc:
+        raise to_http_error(exc, "positions request") from exc
+    return {"account_id": account.id, "source": "niyam_api", "as_of": datetime.now(timezone.utc).isoformat(),
+        "positions": [{"symbol": position_symbol(row), "side": row.get("side"), "quantity": row.get("quantity"),
+                       "entry_price": row.get("entryPrice"), "mark_price": row.get("markPrice")} for row in rows]}
 
 
 def _serialize_account(acct: TradingAccount) -> dict:
@@ -76,7 +95,8 @@ async def list_accounts(
         .order_by(TradingAccount.id.asc())
     )
     rows = (await db.execute(stmt)).scalars().all()
-    return {"accounts": [_serialize_account(a) for a in rows], "count": len(rows)}
+    demo = await db.get(DemoIdentity, user.id)
+    return {"accounts": [{**_serialize_account(a), "mode": "demo" if demo else "portal"} for a in rows], "count": len(rows)}
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
@@ -85,6 +105,8 @@ async def create_account(
     user: User = Depends(require_pin_unlocked),
     db: AsyncSession = Depends(get_db),
 ):
+    if await db.get(DemoIdentity, user.id):
+        raise HTTPException(403, "Demo accounts cannot attach exchange credentials.")
     count_res = await db.execute(
         select(func.count(TradingAccount.id)).where(TradingAccount.user_id == user.id)
     )
@@ -141,6 +163,11 @@ async def update_account(
     if not acct:
         raise HTTPException(status_code=404, detail="Account not found")
 
+    if await db.get(DemoIdentity, user.id):
+        raise HTTPException(403, "Use Reset Demo to change virtual funds. Demo credentials cannot be edited.")
+    if acct.bot_config and not acct.bot_config.dry_run and payload.cached_balance_usdt is not None:
+        raise HTTPException(403, "Live funds must come from Niyam. Manual balance edits are available only for simulation.")
+
     if payload.label is not None:
         acct.label = payload.label.strip()
     if payload.api_key is not None:
@@ -163,6 +190,8 @@ async def delete_account(
     user: User = Depends(require_pin_unlocked),
     db: AsyncSession = Depends(get_db),
 ):
+    if await db.get(DemoIdentity, user.id):
+        raise HTTPException(403, "Use Exit demo or Reset Demo.")
     acct = (
         await db.execute(
             select(TradingAccount).where(
@@ -184,6 +213,8 @@ async def test_account_connection(
     user: User = Depends(require_pin_unlocked),
     db: AsyncSession = Depends(get_db),
 ):
+    if await db.get(DemoIdentity, user.id):
+        raise HTTPException(403, "Demo uses public prices and simulated orders; no private Niyam connection exists.")
     acct = (
         await db.execute(
             select(TradingAccount).where(

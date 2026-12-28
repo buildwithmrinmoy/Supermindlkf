@@ -9,21 +9,37 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Exo+2:ital,wght@0,700;1,700;1,800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/static/css/zerodha.css?v=11" />
+  <link rel="stylesheet" href="/static/css/access.css?v=1" />
 </head>
 <body>
-  <div class="kite-auth-page">
-    <div class="kite-auth-card">
+  <div class="kite-auth-page auth-shell">
+    <div class="kite-auth-card access-card">
       <!-- SuperMind LKF Centered Logo & Wordmark -->
       <div style="text-align:center; margin-bottom:22px;">
         <div class="auth-brand-banner">
           <img src="/static/img/supermind-lkf-logo.png" alt="SuperMind LKF" />
         </div>
         <div style="font-size:17px; font-weight:500; color:#444444; letter-spacing:-0.01em;">
-          Login to <span class="brand-wordmark brand-wordmark-light-bg" style="font-size:19px;"><span class="brand-wordmark-silver">SuperMind</span> <span class="brand-wordmark-gold">LKF</span></span>
+          Your trading workspace
         </div>
       </div>
 
-      <!-- Step 1: Sign In / Create Account -->
+      <section id="authChoices" style="display:{{ 'none' if step == 'pin' else 'block' }};" aria-labelledby="accessTitle">
+        <div class="access-eyebrow">CHOOSE HOW TO ENTER</div>
+        <h1 id="accessTitle">Practice first. Connect when ready.</h1>
+        <p class="access-intro">The same powerful workspace. Two clearly separate accounts.</p>
+        <div class="access-choices">
+          <button type="button" id="enterDemo" class="access-choice" {% if not demo_enabled | default(true) %}disabled{% endif %}><span class="access-icon" aria-hidden="true">◇</span><span class="access-tag">VIRTUAL FUNDS</span><strong>Try Demo</strong><span>Explore strategies with <span id="demoStartingFunds" data-value="{{ demo_starting_balance | default(100000) }}">virtual INR</span> in virtual funds. No Niyam account needed.</span><b>{{ 'Enter demo' if demo_enabled | default(true) else 'Demo unavailable' }} <span aria-hidden="true">→</span></b></button>
+          <button type="button" id="connectNiyam" class="access-choice access-real"><span class="access-icon" aria-hidden="true">⇄</span><span class="access-tag">YOUR EXCHANGE ACCOUNT</span><strong>Connect Niyam</strong><span>Use your own API keys through a secure portal account.</span><b>Connect account <span aria-hidden="true">→</span></b></button>
+        </div>
+        <p class="access-footnote">Demo uses public market prices when available and simulated orders. Niyam connection uses API keys; it is separate from Niyam password login.</p>
+        <div id="accessError" class="access-error" role="alert" hidden></div>
+        <button id="operatorSignIn" type="button" class="access-secondary">Already have a portal account? Sign in →</button>
+      </section>
+      <section id="portalAccess" style="display:{{ 'block' if step == 'pin' else 'none' }};" aria-label="Portal account access">
+      <button type="button" id="backToChoices" class="access-back">← Choose access method</button>
+      <div id="niyamConnectionNote" class="access-notice" hidden><strong>Step 1 · Sign into this portal</strong><p>Next, connect or verify your Niyam API keys in My Account. The password and PIN here belong to this portal, not Niyam. Direct Niyam password/PIN login is not currently available.</p></div>
+      <!-- Portal Sign In / Create Account -->
       <div id="stepLogin" style="display: {{ 'none' if step == 'pin' else 'block' }};">
         <div style="display:flex; border-bottom:1px solid #EEEEEE; margin-bottom:14px;">
           <button type="button" id="tabSignInBtn" onclick="switchAuthTab('login')" style="flex:1; padding:8px; background:none; border:none; border-bottom:2px solid #FF5722; font-weight:600; font-size:13px; color:#444444; cursor:pointer;">Sign In</button>
@@ -32,11 +48,11 @@
 
         <form id="loginForm">
           <div class="form-group">
-            <label for="loginIdentifier" class="form-label">Email or Mobile</label>
+            <label for="loginIdentifier" class="form-label">Portal email or mobile</label>
             <input id="loginIdentifier" name="identifier" type="text" class="form-control" autocomplete="username" placeholder="user1@niyam.internal" required />
           </div>
           <div class="form-group">
-            <label for="loginPassword" class="form-label">Password</label>
+            <label for="loginPassword" class="form-label">Portal password</label>
             <input id="loginPassword" name="password" type="password" class="form-control" autocomplete="current-password" placeholder="Enter password" required />
           </div>
           <div id="loginError" style="color: #DF514C; font-size: 12px; min-height: 18px; margin-bottom: 10px;"></div>
@@ -57,11 +73,11 @@
             <input id="regLabel" type="text" class="form-control" placeholder="My BTC Account" />
           </div>
           <div class="form-group">
-            <label for="regPassword" class="form-label">Password (min 6 chars)</label>
+            <label for="regPassword" class="form-label">Create portal password (min 6 chars)</label>
             <input id="regPassword" type="password" class="form-control" autocomplete="new-password" minlength="6" placeholder="Create password" required />
           </div>
           <div class="form-group">
-            <label for="regPin" class="form-label">4-Digit Trading PIN</label>
+            <label for="regPin" class="form-label">Create 4-digit portal PIN</label>
             <input id="regPin" type="password" inputmode="numeric" pattern="\d{4}" maxlength="4" class="form-control num" placeholder="e.g. 1234" required />
           </div>
           <div id="registerError" style="color: #DF514C; font-size: 12px; min-height: 18px; margin-bottom: 10px;"></div>
@@ -72,10 +88,10 @@
       <!-- Step 2: 4-Digit Trading PIN Pad -->
       <div id="stepPin" style="display: {{ 'block' if step == 'pin' else 'none' }}; text-align: center;">
         <div style="font-size:13px; color:#666666; margin-bottom:4px;">
-          Enter 4-digit Trading PIN to unlock
+          Enter your 4-digit portal PIN
         </div>
         <div style="font-size:11px; color:#9B9B9B;">
-          Single-Account Trading Terminal
+          This is your portal PIN, not a Niyam PIN or OTP.
         </div>
 
         <form id="pinForm" onsubmit="event.preventDefault(); submitPin();">
@@ -91,11 +107,12 @@
         </form>
         <button type="button" id="backToLoginBtn" class="btn btn-outline btn-block" style="margin-top: 10px;">Switch User</button>
       </div>
+      </section>
     </div>
 
     <div class="kite-auth-footer">
       <div><strong>SuperMind LKF</strong> · Crypto futures trading terminal</div>
-      <div style="margin-top:4px;">The portal locks after 5 minutes without activity.</div>
+      <div style="margin-top:4px;">Demo funds are virtual. Connected-account permissions are verified separately.</div>
     </div>
   </div>
 
@@ -106,6 +123,7 @@
     const pinBoxes = Array.from(document.querySelectorAll(".pin-box"));
     const pinError = document.getElementById("pinError");
     const loginError = document.getElementById("loginError");
+    let pinBusy = false;
 
     // Page to return to after unlocking. Only paths on this site are followed.
     function nextPage() {
@@ -155,12 +173,14 @@
     });
 
     async function submitPin() {
+      if (pinBusy) return;
       const pin = pinBoxes.map((b) => b.value).join("");
       if (!/^\d{4}$/.test(pin)) {
         pinError.textContent = "Enter all 4 digits";
         return;
       }
       pinError.textContent = "";
+      pinBusy = true;
       try {
         const res = await fetch("/api/auth/verify-pin", {
           method: "POST",
@@ -174,9 +194,12 @@
           focusFirstPin();
           return;
         }
+        localStorage.setItem("niyam_session_changed", String(Date.now()));
         window.location.href = nextPage() || data.redirect || "/";
       } catch (_) {
         pinError.textContent = "Verification error";
+      } finally {
+        pinBusy = false;
       }
     }
 
@@ -241,7 +264,8 @@
           registerError.textContent = msg || "Registration failed";
           return;
         }
-        window.location.href = data.redirect || "/";
+        localStorage.setItem("niyam_session_changed", String(Date.now()));
+        window.location.href = window.authChoice === "niyam" ? "/accounts?connect=niyam" : data.redirect || "/";
       } catch (err) {
         registerError.textContent = "Network error during registration";
       }
@@ -253,5 +277,6 @@
       stepLogin.style.display = "block";
     });
   </script>
+  <script src="/static/js/access.js?v=1"></script>
 </body>
 </html>

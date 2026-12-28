@@ -98,6 +98,13 @@ class RedisCacheService:
         self._memory: InMemoryCacheBackend = InMemoryCacheBackend()
         self.using_memory_fallback = True
 
+    async def increment_window(self, key: str, seconds: int) -> int:
+        backend = self._redis if self._redis is not None else self._memory
+        count = int(await backend.incr(key))
+        if count == 1:
+            await backend.expire(key, seconds)
+        return count
+
     async def connect(self) -> None:
         settings = get_settings()
         try:

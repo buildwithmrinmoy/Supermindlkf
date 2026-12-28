@@ -274,7 +274,7 @@
     $('swPreviewSymbol').textContent=payload.symbol;
     $('swPreviewPrice').textContent=p?money(p):'—';
     const acct=account(payload.account_id),live=acct?.bot_config?.dry_run===false;
-    $('swPreviewMode').textContent=live?'LIVE ACCOUNT':'DRY-RUN'; $('swPreviewMode').classList.toggle('is-real',live);
+    $('swPreviewMode').textContent=acct?.mode==='demo'?'DEMO · VIRTUAL':live?'LIVE ACCOUNT':'DRY-RUN'; $('swPreviewMode').classList.toggle('is-real',live);
     $('swRuleText').textContent=ruleText(payload);
     $('swPreviewNumbers').innerHTML=[['Reference for Fixed Diff',reference?money(reference):'—'],['Effective entry quantity',num(q)],['Order value',p?money(notional):'—'],['Estimated margin',p&&s.leverage?money(notional/s.leverage):'—'],['Max open entries',num(s.max_open_entries)],['Fixed Diff · money effect',p?money(diff*q):'—'],['Buy target price',p?money(p+target):'—'],['Sell target price',p?money(p-target):'—'],['Target · before fees',p?money(target*q):'—']].map(([label,value])=>`<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`).join('');
     $('swFeeSurcharge').textContent=`+ ${num(s.surcharge_pct)}% custom surcharge`;

@@ -2,6 +2,7 @@
 {% block title %}Positions · SuperMind LKF{% endblock %}
 
 {% block content %}
+{% if not demo_mode %}<section class="card" style="margin-bottom:20px"><div class="card-header"><div><h2 class="card-title">Positions reported by Niyam</h2><div class="card-subtitle">Read-only exchange snapshot, including positions not created in this portal. Missing API fields are shown as unavailable.</div></div><button type="button" class="btn btn-outline btn-sm" id="loadExchangePositions">Refresh from Niyam</button></div><div id="exchangePositionsStatus" style="padding:12px 16px;font-size:12px;color:#72849c">Refresh to verify positions using your account's private API access.</div><div class="table-wrap"><table class="data-table"><thead><tr><th>Instrument</th><th>Side</th><th>Quantity</th><th>Entry</th><th>Mark</th></tr></thead><tbody id="exchangePositionsBody"></tbody></table></div><p style="padding:10px 16px;font-size:11px;color:#72849c">The table below manages entries recorded by this portal. Other exchange positions should be managed on Niyam until their order details have been verified.</p></section>{% endif %}
 <div style="display:flex; align-items:center; justify-content:space-between; border-bottom:1px solid #E5E5E5; padding-bottom:12px; margin-bottom:16px;">
   <div>
     <h1 style="margin:0; font-size:18px; font-weight:500; color:#444444;">Open Positions</h1>
@@ -41,6 +42,18 @@
 {% block scripts %}
 <script>
   let openRows = [];
+  document.getElementById('loadExchangePositions')?.addEventListener('click', async (event) => {
+    const button=event.currentTarget, status=document.getElementById('exchangePositionsStatus');
+    const account=NiyamPortal.getActiveAccount(); if(!account){status.textContent='Connect your own Niyam account first.';return;}
+    button.disabled=true;status.textContent='Reading Niyam positions…';
+    try {
+      const data=await NiyamPortal.apiFetch(`/api/accounts/${account.id}/exchange-positions`);
+      const value=v=>v==null?'Unavailable':NiyamPortal.escapeHtml(String(v));
+      document.getElementById('exchangePositionsBody').innerHTML=data.positions.map(p=>`<tr><td>${value(p.symbol)}</td><td>${value(p.side)}</td><td>${value(p.quantity)}</td><td>${value(p.entry_price)}</td><td>${value(p.mark_price)}</td></tr>`).join('');
+      status.textContent=`${data.positions.length} exchange positions · checked ${new Date(data.as_of).toLocaleTimeString()}`;
+    } catch(err){status.textContent=err.message;document.getElementById('exchangePositionsBody').innerHTML='';}
+    finally{button.disabled=false;}
+  });
   const cur = (p) => (p.currency === "USDT" ? "$" : "₹");
   const money = (v, signed) => (v === null ? "--" : NiyamPortal.fmtInr(v, signed));
   const tone = (v) => NiyamPortal.tone(v);

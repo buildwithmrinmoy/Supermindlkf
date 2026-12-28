@@ -78,6 +78,22 @@ class TradingAccount(Base):
     )
 
 
+class DemoIdentity(Base):
+    """Guest identity and ledger lifetime; no alteration of existing users/accounts."""
+    __tablename__ = "demo_identities"
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    account_id: Mapped[int] = mapped_column(ForeignKey("trading_accounts.id", ondelete="CASCADE"), unique=True)
+    expires_at_ms: Mapped[int] = mapped_column(BigInteger, index=True)
+    created_at_ms: Mapped[int] = mapped_column(BigInteger)
+
+
+class RevokedSession(Base):
+    __tablename__ = "revoked_sessions"
+    session_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    expires_at: Mapped[int] = mapped_column(BigInteger, index=True)
+    reason: Mapped[str] = mapped_column(String(16))
+
+
 class BotConfig(Base):
     __tablename__ = "bot_configs"
 

@@ -5,7 +5,9 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
-from app.models import User
+from app.models import User, DemoIdentity, RevokedSession
+from app.services.redis_cache import redis_cache
+import time
 from app.security import decode_session_token, is_pin_unlocked
 
 SESSION_COOKIE_NAME = "niyam_session"
@@ -20,13 +22,27 @@ async def get_authenticated_user(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Authentication required",
         )
-    payload = decode_session_token(niyam_session)
+    return await resolve_session(niyam_session, db)
+
+
+async def resolve_session(token, db):
+    payload = decode_session_token(token) if token else None
     if not payload or "sub" not in payload:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Session expired or invalid",
         )
-    user_id = int(payload["sub"])
+    if payload.get("sid") and await redis_cache.get_json(f"session:revoked:{payload['sid']}"):
+        raise HTTPException(401, "Session ended. Sign in again.")
+    revoked = await db.get(RevokedSession, payload["sid"]) if payload.get("sid") else None
+    if revoked and revoked.reason != "locked":
+        raise HTTPException(401, "Session ended. Sign in again.")
+    if revoked:
+        payload = {**payload, "pin_verified": False}
+    try:
+        user_id = int(payload["sub"])
+    except (ValueError, TypeError):
+        raise HTTPException(401, "Invalid session identity")
     result = await db.execute(select(User).where(User.id == user_id))
     user = result.scalar_one_or_none()
     if not user:
@@ -34,6 +50,11 @@ async def get_authenticated_user(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="User not found",
         )
+    demo = await db.get(DemoIdentity, user_id)
+    if bool(demo) != (payload.get("mode") == "demo"):
+        raise HTTPException(401, "Session mode does not match its identity")
+    if demo and demo.expires_at_ms <= int(time.time() * 1000):
+        raise HTTPException(401, "Demo expired. Start a new demo.")
     return user, payload
 
 

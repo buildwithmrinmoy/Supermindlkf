@@ -202,7 +202,7 @@ window.OrderWindow = {
       b.setAttribute("aria-pressed", String(b.dataset.side === s.side));
     });
     el("owMode").className = `pill ${dry ? "pill-neutral" : "pill-live"}`;
-    el("owMode").textContent = dry ? "DRY-RUN · no real money" : "LIVE · real money";
+    el("owMode").textContent = s.acct.mode === "demo" ? "DEMO · virtual funds" : dry ? "DRY-RUN · no real money" : "LIVE · real money";
 
     const tick = NiyamPortal.watchlistData[s.symbol];
     const price = p ? p.mark_price : tick && tick.markPrice;

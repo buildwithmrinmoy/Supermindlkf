@@ -1,0 +1,6 @@
+{% extends "base.html" %}
+{% block title %}My Demo Account · SuperMind LKF{% endblock %}
+{% block content %}
+<section class="demo-account-panel"><h1>Your demo account</h1><p>A private practice workspace with virtual INR, simulated orders and public market prices when available. Your demo never connects to an exchange account.</p><div id="demoBalance" class="demo-account-balance">—</div><span class="text-muted">Virtual cash balance · reserved margin is shown on Dashboard</span><div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:25px"><a href="/strategy" class="btn btn-primary">Build a strategy</a><a href="/" class="btn btn-outline">View dashboard</a><button type="button" class="btn btn-outline" data-reset-demo>Reset virtual account</button></div><p style="margin-top:23px">Connect a real account separately using the login screen. Demo trades and strategies never become live automatically.</p></section>
+{% endblock %}
+{% block scripts %}<script>window.addEventListener('niyam:ready',()=>{const a=NiyamPortal.getActiveAccount();document.getElementById('demoBalance').textContent=a?NiyamPortal.fmtInr(a.cached_balance_usdt):'Unavailable';});</script>{% endblock %}

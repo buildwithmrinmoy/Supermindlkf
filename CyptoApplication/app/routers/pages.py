@@ -1,13 +1,15 @@
 from typing import Optional
 from urllib.parse import quote
 
-from fastapi import APIRouter, Cookie, Request
+from fastapi import APIRouter, Cookie, Request, HTTPException
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
 from app.config import get_settings
 from app.dependencies import SESSION_COOKIE_NAME
 from app.security import decode_session_token, is_pin_unlocked
+from app.dependencies import resolve_session
+from app import database
 
 templates = Jinja2Templates(directory="app/templates")
 router = APIRouter(tags=["pages"])
@@ -23,22 +25,36 @@ def _check_page_auth(niyam_session: Optional[str]) -> str:
     return "unlocked" if is_pin_unlocked(payload) else "pin_required"
 
 
-def _render_protected(
+async def _session_state(token):
+    async with database.AsyncSessionLocal() as db:
+        try:
+            _, payload = await resolve_session(token, db)
+            return ("unlocked" if is_pin_unlocked(payload) else "pin_required"), payload
+        except HTTPException:
+            return "login_required", {}
+
+
+async def _render_protected(
     request: Request, template_name: str, active_tab: str, niyam_session: Optional[str]
 ):
-    auth_state = _check_page_auth(niyam_session)
+    auth_state, payload = await _session_state(niyam_session)
     if auth_state != "unlocked":
         mode = "pin" if auth_state == "pin_required" else "login"
         target = request.url.path + (f"?{request.url.query}" if request.url.query else "")
         return RedirectResponse(
             url=f"/login?step={mode}&next={quote(target, safe='')}", status_code=302
         )
+    demo = payload.get("mode") == "demo"
+    if demo and template_name == "accounts.html":
+        template_name = "demo_account.html"
     return templates.TemplateResponse(
         request=request,
         name=template_name,
         context={
             "active_tab": active_tab,
-            "pin_idle_seconds": get_settings().PIN_IDLE_TIMEOUT_MINUTES * 60,
+            "pin_idle_seconds": 0 if demo else get_settings().PIN_IDLE_TIMEOUT_MINUTES * 60,
+            "demo_mode": demo,
+            "demo_expires_at_ms": payload.get("exp", 0) * 1000 if demo else 0,
         },
     )
 
@@ -49,14 +65,15 @@ async def login_page(
     step: str = "login",
     niyam_session: Optional[str] = Cookie(default=None),
 ):
-    auth_state = _check_page_auth(niyam_session)
+    auth_state, _ = await _session_state(niyam_session)
     if auth_state == "unlocked":
         return RedirectResponse(url="/", status_code=302)
     effective_step = "pin" if auth_state == "pin_required" else step
     return templates.TemplateResponse(
         request=request,
         name="login.html",
-        context={"step": effective_step},
+        context={"step": effective_step, "demo_enabled": get_settings().DEMO_ENABLED,
+                 "demo_starting_balance": get_settings().DEMO_STARTING_BALANCE_INR},
     )
 
 
@@ -64,39 +81,39 @@ async def login_page(
 async def dashboard_page(
     request: Request, niyam_session: Optional[str] = Cookie(default=None)
 ):
-    return _render_protected(request, "dashboard.html", "dashboard", niyam_session)
+    return await _render_protected(request, "dashboard.html", "dashboard", niyam_session)
 
 
 @router.get("/analytics", response_class=HTMLResponse)
 async def analytics_page(
     request: Request, niyam_session: Optional[str] = Cookie(default=None)
 ):
-    return _render_protected(request, "analytics.html", "analytics", niyam_session)
+    return await _render_protected(request, "analytics.html", "analytics", niyam_session)
 
 
 @router.get("/accounts", response_class=HTMLResponse)
 async def accounts_page(
     request: Request, niyam_session: Optional[str] = Cookie(default=None)
 ):
-    return _render_protected(request, "accounts.html", "accounts", niyam_session)
+    return await _render_protected(request, "accounts.html", "accounts", niyam_session)
 
 
 @router.get("/strategy", response_class=HTMLResponse)
 async def strategy_page(
     request: Request, niyam_session: Optional[str] = Cookie(default=None)
 ):
-    return _render_protected(request, "strategy.html", "strategy", niyam_session)
+    return await _render_protected(request, "strategy.html", "strategy", niyam_session)
 
 
 @router.get("/positions", response_class=HTMLResponse)
 async def positions_page(
     request: Request, niyam_session: Optional[str] = Cookie(default=None)
 ):
-    return _render_protected(request, "positions.html", "positions", niyam_session)
+    return await _render_protected(request, "positions.html", "positions", niyam_session)
 
 
 @router.get("/history", response_class=HTMLResponse)
 async def history_page(
     request: Request, niyam_session: Optional[str] = Cookie(default=None)
 ):
-    return _render_protected(request, "history.html", "history", niyam_session)
+    return await _render_protected(request, "history.html", "history", niyam_session)

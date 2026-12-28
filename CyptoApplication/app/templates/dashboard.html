@@ -528,8 +528,9 @@
     $("kiteGreetingAcct").textContent = a.label;
     $("kiteHdrSymbol").textContent = a.symbol;
 
-    $("dashBalance").innerHTML = NiyamPortal.redNegatives(NiyamPortal.fmtInr(a.free_margin));
-    $("dashBalanceUsd").innerHTML = NiyamPortal.redNegatives(NiyamPortal.fmtUsd(a.free_margin));
+    $("dashBalance").innerHTML = a.free_margin === null ? "Unavailable" : NiyamPortal.redNegatives(NiyamPortal.fmtInr(a.free_margin));
+    $("dashBalance").title = a.balance_problem || "";
+    $("dashBalanceUsd").innerHTML = a.free_margin === null ? "" : NiyamPortal.redNegatives(NiyamPortal.fmtUsd(a.free_margin));
     $("dashMarginSub").textContent = NiyamPortal.fmtInr(a.allocated_margin);
     $("dashUnrealized").textContent = NiyamPortal.fmtInr(a.unrealized_pnl, true);
     $("dashUnrealized").className = `num ${tone(a.unrealized_pnl)}`;

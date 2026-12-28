@@ -204,7 +204,7 @@ window.NiyamPortal = {
       const isDry = active.bot_config ? active.bot_config.dry_run : true;
       const isRun = active.bot_config ? active.bot_config.bot_enabled : false;
       modePill.className = isDry ? "pill pill-neutral" : "pill pill-blue";
-      modePill.textContent = `${isDry ? "DRY-RUN" : "LIVE"} · ${isRun ? "RUNNING" : "IDLE"}`;
+      modePill.textContent = `${active.mode === "demo" ? "DEMO" : isDry ? "DRY-RUN" : "LIVE"} · ${isRun ? "RUNNING" : "IDLE"}`;
       if (typeof this.layoutHeader === "function") this.layoutHeader();
     }
 
@@ -286,6 +286,7 @@ window.NiyamPortal = {
   async logoutNow() {
     await fetch("/api/auth/logout", { method: "POST" });
     localStorage.removeItem("niyam_active_account_id");
+    localStorage.setItem("niyam_session_changed", String(Date.now()));
     window.location.href = "/login?step=login";
   },
 

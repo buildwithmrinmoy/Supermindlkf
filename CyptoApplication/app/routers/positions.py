@@ -184,7 +184,15 @@ async def get_dashboard_summary(
 
     avail_bal = float(active_acct.cached_balance_usdt)
     free_inr = avail_bal - total_margin_used  # may be negative: the UI shows that in red
-    allocation_slices = [{"label": "Available INR", "value": round(max(0.0, free_inr), 2)}] + [
+    balance_problem = None
+    if not is_dry_run:
+        from app.services.balances import fetch_live_balance, LiveBalanceUnavailable
+        try:
+            snapshot = await fetch_live_balance(active_acct, bot_scheduler.niyam)
+            avail_bal, free_inr = snapshot.equity_inr, snapshot.available_inr
+        except LiveBalanceUnavailable as exc:
+            avail_bal, free_inr, balance_problem = None, None, str(exc)
+    allocation_slices = ([] if free_inr is None else [{"label": "Available INR", "value": round(max(0.0, free_inr), 2)}]) + [
         {
             "label": f"{sym} (in ₹)" if quote_currency(sym) == "USDT" else sym,
             "value": round(val, 2),
@@ -207,10 +215,11 @@ async def get_dashboard_summary(
             "id": active_acct.id,
             "label": active_acct.label,
             "api_key_masked": active_acct.api_key_masked,
-            "balance_usdt": round(avail_bal, 2),
+            "balance_usdt": round(avail_bal, 2) if avail_bal is not None else None,
+            "balance_problem": balance_problem,
             "allocated_margin": round(total_margin_used, 2),
             "unrealized_pnl": round(total_unrealized, 2),
-            "free_margin": round(free_inr, 2),
+            "free_margin": round(free_inr, 2) if free_inr is not None else None,
             "unpriced_positions": unpriced_positions,
             "bot_enabled": cfg.bot_enabled if cfg else False,
             "dry_run": cfg.dry_run if cfg else True,

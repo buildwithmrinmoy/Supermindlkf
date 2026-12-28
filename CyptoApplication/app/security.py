@@ -6,7 +6,7 @@ from typing import Any, Optional
 
 import jwt
 from argon2 import PasswordHasher
-from argon2.exceptions import VerifyMismatchError
+from argon2.exceptions import VerifyMismatchError, VerificationError, InvalidHashError
 from cryptography.fernet import Fernet
 
 from app.config import get_settings
@@ -40,7 +40,7 @@ def hash_secret(plain: str) -> str:
 def verify_secret(plain: str, hashed: str) -> bool:
     try:
         return _ph.verify(hashed, plain)
-    except VerifyMismatchError:
+    except (VerifyMismatchError, VerificationError, InvalidHashError):
         return False
 
 
@@ -49,6 +49,8 @@ def encrypt_api_credential(plain: str) -> str:
 
 
 def decrypt_api_credential(ciphertext: str) -> str:
+    if ciphertext.startswith("demo:"):
+        raise ValueError("Demo accounts have no exchange credentials")
     return _get_fernet().decrypt(ciphertext.encode("utf-8")).decode("utf-8")
 
 
@@ -65,6 +67,7 @@ def create_session_token(
     pin_verified_at: Optional[int] = None,
     expires_at: Optional[int] = None,
     session_id: Optional[str] = None,
+    mode: str = "portal",
 ) -> str:
     """`pin_verified_at` is the last confirmed activity; `expires_at` is the hard login limit."""
     settings = get_settings()
@@ -76,6 +79,7 @@ def create_session_token(
         "iat": now,
         "exp": expires_at or now + SESSION_SECONDS,
         "sid": session_id or secrets.token_hex(8),
+        "mode": mode,
     }
     return jwt.encode(payload, settings.JWT_SECRET_KEY, algorithm="HS256")
 
@@ -90,6 +94,8 @@ def decode_session_token(token: str) -> Optional[dict[str, Any]]:
 
 def is_pin_unlocked(payload: dict[str, Any]) -> bool:
     """True while the PIN was entered and the user has been active recently enough."""
+    if payload.get("mode") == "demo":
+        return int(payload.get("exp", 0)) > int(time.time())
     if not payload.get("pin_verified"):
         return False
     idle = int(time.time()) - int(payload.get("pin_verified_at") or 0)

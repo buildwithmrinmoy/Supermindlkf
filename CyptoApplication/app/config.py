@@ -20,6 +20,9 @@ class Settings(BaseSettings):
     SESSION_COOKIE_SECURE: bool = False
     # Minutes without real user activity before the PIN is asked again.
     PIN_IDLE_TIMEOUT_MINUTES: int = 5
+    DEMO_ENABLED: bool = True
+    DEMO_SESSION_SECONDS: int = 7200
+    DEMO_STARTING_BALANCE_INR: int = 100000
 
     DEFAULT_OPERATOR_EMAIL: str = "trader@niyam.internal"
     DEFAULT_OPERATOR_MOBILE: str = "9999999999"

@@ -3,8 +3,8 @@ from pydantic import BaseModel, Field
 
 
 class LoginRequest(BaseModel):
-    identifier: str = Field(..., min_length=3, description="Email or mobile number")
-    password: str = Field(..., min_length=4)
+    identifier: str = Field(..., min_length=3, max_length=255, description="Email or mobile number")
+    password: str = Field(..., min_length=4, max_length=128)
 
 
 class RegisterRequest(BaseModel):

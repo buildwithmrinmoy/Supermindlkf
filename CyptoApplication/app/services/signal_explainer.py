@@ -25,6 +25,7 @@ REASON_TEXT: Dict[str, str] = {
     "COOLDOWN_ACTIVE": "Waiting for the set time after the last trade.",
     "CIRCUIT_BREAKER_TRIPPED": "Paused: too many losses in a row. Reset the loss counter to continue.",
     "INSUFFICIENT_BALANCE": "Not enough free balance for this order.",
+    "LIVE_BALANCE_UNAVAILABLE": "Live entries are unavailable until Niyam's authoritative balance integration is verified. Existing exits remain monitored.",
     "CONTRACT_LIMITS_UNAVAILABLE": "Niyam's trading limits are unavailable, so live orders are blocked.",
     "LEVERAGE_ABOVE_LIMIT": "Leverage is above Niyam's limit for this scrip.",
     "ABOVE_MAX_QUANTITY": "Quantity is above Niyam's limit for one order.",

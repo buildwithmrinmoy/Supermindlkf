@@ -140,12 +140,13 @@ async def preview(payload: StrategyInput, user: User = Depends(require_pin_unloc
     from app.engine.risk_guards import check_order_limits
     try:
         usd_inr = await bot_scheduler.market.get_usd_inr_rate()
-        used = await open_margin_inr(db, account.id, account.bot_config.dry_run if account.bot_config else True, usd_inr)
+        from app.services.balances import entry_funds
+        funds = await entry_funds(db, account, account.bot_config.dry_run if account.bot_config else True, bot_scheduler.niyam, usd_inr)
     except EXCHANGE_FAILURES as exc:
         raise to_http_error(exc) from exc
     quantity = entry_quantity(payload.settings, entry_count)
     guard = check_order_limits(payload.symbol, float(price), float(quantity), payload.settings.leverage,
-        spec.taker_fee_rate, float(account.cached_balance_usdt) - used, spec, True)
+        spec.taker_fee_rate, funds.available_inr, spec, True)
     result["problem"] = None if guard.passed else guard.reason.replace("_", " ").capitalize()
     result["as_of_ms"] = int(time.time() * 1000)
     return result
@@ -242,6 +243,14 @@ async def action(strategy_id: int, payload: Action, user: User = Depends(require
             if row.enabled:
                 return public(row)  # repeated Start must not reset the schedule anchor
             account = await account_owned(db, row.account_id, user.id)
+            from app.services.demo import assert_execution_mode
+            await assert_execution_mode(db, account.id, live=not account.bot_config.dry_run if account.bot_config else False)
+            if account.bot_config and not account.bot_config.dry_run:
+                from app.services.balances import entry_funds
+                try:
+                    await entry_funds(db, account, False, bot_scheduler.niyam, await bot_scheduler.market.get_usd_inr_rate())
+                except EXCHANGE_FAILURES as exc:
+                    raise to_http_error(exc) from exc
             s = StrategySettings(**row.settings)
             await validate_contract(StrategyInput(account_id=row.account_id, name=row.name, symbol=row.symbol, kind=row.kind, settings=s))
             if not s.rules_acknowledged:

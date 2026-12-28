@@ -188,6 +188,8 @@ async def close_trade_position(
     usd_inr: Optional[float] = None,
 ) -> Trade:
     """Execute Stage 4 close (Dry-Run or Live reduceOnly MARKET) & post-close state updates."""
+    from app.services.demo import assert_execution_mode
+    await assert_execution_mode(db, account.id, live=not trade.is_dry_run)
     to_inr = quote_to_inr(trade.symbol, usd_inr)
     if trade.is_dry_run and to_inr is None:
         raise CurrencyRateUnavailable()
@@ -312,6 +314,8 @@ async def open_trade_position(
     spec: Optional[ContractSpec] = None,
 ) -> Trade:
     """Execute Stage 2 entry (Dry-Run or Live MARKET order) and persist Trade + Order."""
+    from app.services.demo import assert_execution_mode
+    await assert_execution_mode(db, account.id, live=not config.dry_run)
     order_side = "BUY" if side == "LONG" else "SELL"
     fee_rate = effective_taker_fee(config, spec)
     notional, _ = compute_margin_required(entry_price, quantity, leverage, fee_rate)
@@ -402,6 +406,8 @@ async def run_account_cycle(
 ) -> Dict[str, Any]:
     """Execute one full 4-stage pipeline tick for a single account."""
     symbol = config.symbol
+    from app.services.demo import assert_execution_mode
+    await assert_execution_mode(db, account.id, live=not config.dry_run)
     # Workspace entries have their own target and exit monitor, including multiple layers.
     from app.models import WorkspacePosition, WorkspaceStrategy
     from app.services.workspace_engine import uncertain_account
@@ -529,24 +535,29 @@ async def run_account_cycle(
         to_inr = quote_to_inr(symbol, usd_inr)
         if to_inr is None:
             raise CurrencyRateUnavailable()
-        used_margin = await open_margin_inr(db, account.id, config.dry_run, usd_inr)
-        guard = check_pre_entry_guards(
-            symbol=symbol,
-            open_positions_count=live_open_count,
-            t_now_ms=t_now_ms,
-            t_last_close_ms=runtime.t_last_close_ms,
-            cooldown_seconds=config.cooldown_seconds,
-            l_consecutive=runtime.l_consecutive,
-            l_max=config.max_consecutive_losses,
-            entry_price=mark_price,
-            requested_quantity=float(config.order_quantity),
-            leverage=config.leverage,
-            taker_fee_rate=effective_taker_fee(config, spec),
-            available_balance=(float(account.cached_balance_usdt) - used_margin)
-            / to_inr,
-            spec=spec,
-            require_spec=not config.dry_run,
-        )
+        from app.services.balances import entry_funds, LiveBalanceUnavailable
+        from app.engine.risk_guards import RiskGuardResult
+        try:
+            funds = await entry_funds(db, account, config.dry_run, niyam, usd_inr)
+        except LiveBalanceUnavailable:
+            guard = RiskGuardResult(False, "LIVE_BALANCE_UNAVAILABLE", 0, 0, 0)
+        else:
+            guard = check_pre_entry_guards(
+                symbol=symbol,
+                open_positions_count=live_open_count,
+                t_now_ms=t_now_ms,
+                t_last_close_ms=runtime.t_last_close_ms,
+                cooldown_seconds=config.cooldown_seconds,
+                l_consecutive=runtime.l_consecutive,
+                l_max=config.max_consecutive_losses,
+                entry_price=mark_price,
+                requested_quantity=float(config.order_quantity),
+                leverage=config.leverage,
+                taker_fee_rate=effective_taker_fee(config, spec),
+                available_balance=funds.available_inr / to_inr,
+                spec=spec,
+                require_spec=not config.dry_run,
+            )
         if guard.passed:
             await open_trade_position(
                 db=db,

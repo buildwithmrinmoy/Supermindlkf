@@ -4,6 +4,7 @@ import logging
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
+from urllib.parse import urlsplit
 
 from app.config import get_settings
 from app.database import AsyncSessionLocal, init_db
@@ -54,6 +55,17 @@ app = FastAPI(
     redoc_url=None,
     lifespan=lifespan,
 )
+
+
+@app.middleware("http")
+async def same_origin_mutations(request: Request, call_next):
+    if request.method in {"POST", "PUT", "PATCH", "DELETE"}:
+        source = request.headers.get("origin") or request.headers.get("referer")
+        if source:
+            origin = urlsplit(source)
+            if origin.scheme not in {"http", "https"} or origin.netloc.lower() != request.url.netloc.lower():
+                return JSONResponse(status_code=403, content={"detail": "This request must originate from this portal."})
+    return await call_next(request)
 
 
 @app.exception_handler(Exception)

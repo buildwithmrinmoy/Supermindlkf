@@ -9,10 +9,11 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Exo+2:ital,wght@0,700;1,700;1,800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/static/css/zerodha.css?v=11" />
+  <link rel="stylesheet" href="/static/css/access.css?v=1" />
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
   <script src="https://unpkg.com/lightweight-charts@4.2.1/dist/lightweight-charts.standalone.production.js"></script>
 </head>
-<body data-pin-idle-seconds="{{ pin_idle_seconds | default(0) }}">
+<body data-pin-idle-seconds="{{ pin_idle_seconds | default(0) }}" data-session-mode="{{ 'demo' if demo_mode else 'portal' }}" data-demo-expires="{{ demo_expires_at_ms | default(0) }}">
   <!-- ZERODHA KITE TOP HEADER -->
   <header class="kite-header">
     <!-- Left Pinned Ticker Strip (Kite NIFTY / SENSEX style) -->
@@ -57,8 +58,8 @@
 
         <div id="headerActions" class="header-actions">
           <button type="button" data-action-item data-order="0" class="btn btn-outline btn-sm header-action-btn" onclick="NiyamPortal.toggleAssistant()">Status Desk</button>
-          <button type="button" data-action-item data-order="1" class="btn btn-outline btn-sm header-action-btn" onclick="NiyamPortal.lockNow()" title="Lock 4-Digit PIN">Lock PIN</button>
-          <button type="button" data-action-item data-order="2" class="btn btn-outline btn-sm header-action-btn" onclick="NiyamPortal.logoutNow()" title="Sign out">Logout</button>
+          {% if not demo_mode %}<button type="button" data-action-item data-order="1" class="btn btn-outline btn-sm header-action-btn" onclick="NiyamPortal.lockNow()" title="Lock Portal PIN">Lock PIN</button>{% endif %}
+          <button type="button" data-action-item data-order="2" class="btn btn-outline btn-sm header-action-btn" onclick="NiyamPortal.logoutNow()" title="Sign out">{{ 'Exit demo' if demo_mode else 'Logout' }}</button>
         </div>
 
         <div id="moreMenuWrap" class="more-menu-wrap">
@@ -118,6 +119,7 @@
           <button type="button" onclick="NiyamPortal.hideIpWhitelistBanner()" style="background:none; border:none; color:#EB5B3C; cursor:pointer; font-size:14px; line-height:1; padding:0 4px;" aria-label="Dismiss">&times;</button>
         </div>
       </div>
+      {% if demo_mode %}<div class="demo-strip" role="status"><div><strong>DEMO · VIRTUAL FUNDS</strong>Public prices when available. Every order is simulated.<p>No Niyam keys connected. <span data-demo-expiry class="demo-expiry"></span></p></div><div class="demo-strip-actions"><button type="button" class="btn btn-outline btn-sm" data-reset-demo>Reset demo</button><button type="button" class="btn btn-primary btn-sm" onclick="NiyamPortal.logoutNow()">Exit &amp; connect Niyam</button></div></div>{% endif %}
       {% block content %}{% endblock %}
     </main>
   </div>
@@ -151,11 +153,12 @@
   </aside>
 
   <script src="/static/js/ui.js?v=11"></script>
-  <script src="/static/js/app.js?v=11"></script>
+  <script src="/static/js/app.js?v=12"></script>
   <script src="/static/js/alerts.js?v=11"></script>
   <script src="/static/js/marketwatch.js?v=11"></script>
-  <script src="/static/js/order_window.js?v=11"></script>
+  <script src="/static/js/order_window.js?v=12"></script>
   <script src="/static/js/session.js?v=11"></script>
+  <script src="/static/js/access.js?v=1"></script>
   {% block scripts %}{% endblock %}
 </body>
 </html>

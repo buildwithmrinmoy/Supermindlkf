@@ -67,6 +67,12 @@ def isolated_exchange(monkeypatch):
     monkeypatch.setattr(NiyamClient, "get_exchange_info", exchange_info)
     monkeypatch.setattr(NiyamClient, "get_market_info", no_snapshot)
     monkeypatch.setattr(NiyamClient, "_request", no_network)
+    # Simulate an authoritative exchange balance for existing trading regression fixtures.
+    # Production has no verified balance endpoint and fails closed. Dedicated tests remove this fixture.
+    import app.services.balances as balances
+    async def fixture_balance(account, client):
+        return balances.BalanceSnapshot(float(account.cached_balance_usdt), float(account.cached_balance_usdt))
+    monkeypatch.setattr(balances, "fetch_live_balance", fixture_balance)
     bot_scheduler.contracts.reset()
     yield
 

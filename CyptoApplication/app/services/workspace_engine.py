@@ -161,6 +161,8 @@ def trading_config(account, strategy, spec):
 async def execute_intent(db, scheduler, account, strategy, settings, spec, mark, now, slot, trade=None):
     """Persist intent first; a crash leaves a reviewable record instead of a resubmission."""
     action = "EXIT" if trade else "ENTRY"
+    from app.services.demo import assert_execution_mode
+    await assert_execution_mode(db, account.id, live=not (trade.is_dry_run if trade else strategy.dry_run))
     if not trade:
         await db.refresh(strategy, attribute_names=["enabled", "revision"])
         if not strategy.enabled:
@@ -222,6 +224,8 @@ async def reconcile_execution(db, scheduler, account, strategy, event):
     from fastapi import HTTPException
     from app.engine.executor import average_fill
     data = event.details
+    from app.services.demo import assert_execution_mode
+    await assert_execution_mode(db, account.id, live=not data.get("dry_run", False))
     if event.status not in ("SUBMITTING", "NEEDS_REVIEW"):
         raise HTTPException(409, "This execution has already been resolved.")
     if data.get("dry_run"):
@@ -296,6 +300,8 @@ async def process_strategy(db, scheduler, strategy_id, now):
                                .where(TradingAccount.id == strategy.account_id))).scalar_one()
     if not account.is_active or not account.bot_config or await uncertain_account(db, account.id):
         return
+    from app.services.demo import assert_execution_mode
+    await assert_execution_mode(db, account.id, live=not strategy.dry_run)
     positions = await owned_positions(db, strategy.id)
     if not strategy.enabled and not positions:
         return
@@ -459,12 +465,19 @@ async def process_strategy(db, scheduler, strategy_id, now):
         if not rate:
             reason = "Currency conversion unavailable."
         else:
-            used = await open_margin_inr(db, account.id, strategy.dry_run, usd_inr)
+            from app.services.balances import entry_funds, LiveBalanceUnavailable
+            try:
+                funds = await entry_funds(db, account, strategy.dry_run, scheduler.niyam, usd_inr)
+            except LiveBalanceUnavailable as exc:
+                strategy.enabled = False
+                await record_event(db, strategy, slot, "ENTRY", "SKIPPED", str(exc), now)
+                return
+            used = funds.equity_inr - funds.available_inr
             guard = check_order_limits(strategy.symbol, float(mark), float(requested_quantity), settings.leverage,
-                spec.taker_fee_rate, (float(account.cached_balance_usdt) - used) / rate, spec, True)
+                spec.taker_fee_rate, funds.available_inr / rate, spec, True)
             if not guard.passed or Decimal(str(guard.rounded_quantity)) != requested_quantity:
                 reason = guard.reason if not guard.passed else "Quantity must match the exchange step."
-            elif (used + guard.margin_required * rate) > float(account.cached_balance_usdt) * float(settings.max_margin_pct) / 100:
+            elif (used + guard.margin_required * rate) > funds.equity_inr * float(settings.max_margin_pct) / 100:
                 reason = "Account margin-use cap reached (Margin %)."
     if reason:
         if settings.fixed_min_enabled or strategy.last_reason != reason:

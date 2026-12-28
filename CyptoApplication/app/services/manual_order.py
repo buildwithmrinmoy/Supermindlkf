@@ -92,6 +92,8 @@ async def prepare_manual_order(
     if not acct or not acct.bot_config:
         raise HTTPException(status_code=404, detail="Account not found")
     config = acct.bot_config
+    from app.services.demo import assert_execution_mode
+    await assert_execution_mode(db, acct.id, live=not config.dry_run)
     from app.services.workspace_engine import uncertain_account
     if await uncertain_account(db, acct.id):
         raise HTTPException(409, "A strategy order needs review. Reconcile exchange positions and fills before placing another order.")
@@ -105,13 +107,14 @@ async def prepare_manual_order(
         to_inr = quote_to_inr(symbol, usd_inr)
         if to_inr is None:
             raise CurrencyRateUnavailable()
-        used = await open_margin_inr(db, acct.id, config.dry_run, usd_inr)
+        from app.services.balances import entry_funds
+        funds = await entry_funds(db, acct, config.dry_run, scheduler.niyam, usd_inr)
     except EXCHANGE_FAILURES as exc:
         raise to_http_error(exc) from exc
 
     mark = float(ticker["markPrice"])
     fee_rate = effective_taker_fee(config, spec)
-    available_inr = float(acct.cached_balance_usdt) - used
+    available_inr = funds.available_inr
     guard = check_order_limits(
         symbol=symbol,
         entry_price=mark,
