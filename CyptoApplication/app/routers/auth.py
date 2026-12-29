@@ -14,7 +14,8 @@ from app.dependencies import (
     require_pin_unlocked,
 )
 from app.models import AccountRuntimeState, BotConfig, TradingAccount, User, DemoIdentity, RevokedSession
-from app.schemas import LoginRequest, PinUpdateRequest, PinVerifyRequest, RegisterRequest
+from app.schemas import LoginRequest, PinUpdateRequest, PinVerifyRequest, RegisterRequest, NiyamConnectRequest
+from app.services.niyam_access import require_portal_management
 from app.security import (
     SESSION_SECONDS,
     create_session_token,
@@ -132,6 +133,44 @@ async def login(
     return {"status": "password_verified", "require_pin": True, "email": user.email}
 
 
+@router.post("/niyam/connect")
+async def connect_niyam(payload: NiyamConnectRequest, request: Request, response: Response,
+                        db: AsyncSession = Depends(get_db)):
+    from hashlib import sha256
+    from app.services.niyam_access import verify_connection, connect_or_reuse, CONNECTION_SESSION_SECONDS
+    remote = request.client.host if request.client else "unknown"
+    throttle = "auth:niyam:" + sha256(remote.encode()).hexdigest()
+    if await redis_cache.increment_window(throttle, 900) > 10:
+        raise HTTPException(429, "Too many connection attempts. Please try again later.")
+    key, secret = payload.api_key.strip(), payload.api_secret.strip()
+    if len(key) < 8 or len(secret) < 8:
+        raise HTTPException(400, "Enter both your Niyam API key and API secret.")
+    await verify_connection(key, secret)
+    identity = await connect_or_reuse(db, key, secret)
+    await revoke_session(db, decode_session_token(request.cookies.get(SESSION_COOKIE_NAME, "")))
+    expires = int(time.time()) + CONNECTION_SESSION_SECONDS
+    token = create_session_token(identity.user_id, pin_verified=False, mode="niyam_api",
+                                 connection=identity.fingerprint, expires_at=expires)
+    _set_session_cookie(response, token, max_age=CONNECTION_SESSION_SECONDS)
+    response.headers["Cache-Control"] = "no-store"
+    return {"status": "connected", "mode": "niyam_api", "account_id": identity.account_id,
+            "expires_at_ms": expires * 1000, "redirect": "/strategy"}
+
+
+@router.get("/niyam/server-ip")
+async def niyam_server_ip(request: Request):
+    from hashlib import sha256
+    from app.routers.system import get_outbound_ip
+    remote = request.client.host if request.client else "unknown"
+    throttle = "auth:niyam-ip:" + sha256(remote.encode()).hexdigest()
+    if await redis_cache.increment_window(throttle, 300) > 20:
+        raise HTTPException(429, "Please wait before checking the server IP again.")
+    try:
+        return await get_outbound_ip(refresh=False, _=None)
+    except HTTPException:
+        raise HTTPException(503, "Server IP lookup is unavailable. Please try again shortly.") from None
+
+
 @router.post("/register", status_code=status.HTTP_201_CREATED)
 async def register(
     payload: RegisterRequest,
@@ -181,6 +220,7 @@ async def verify_pin(
     db: AsyncSession = Depends(get_db),
 ):
     user, old = auth_ctx
+    require_portal_management(user)
     if old.get("mode") == "demo":
         raise HTTPException(403, "Demo does not use a trading PIN.")
     failures = await redis_cache.get_pin_failures(user.id)
@@ -217,6 +257,10 @@ async def lock_pin_session(
     db: AsyncSession = Depends(get_db),
 ):
     user, payload = auth_ctx
+    if payload.get("mode") == "niyam_api":
+        await revoke_session(db, payload)
+        response.delete_cookie(key=SESSION_COOKIE_NAME)
+        return {"status": "logged_out", "redirect": "/login?access=niyam"}
     if payload.get("mode") == "demo":
         raise HTTPException(403, "Demo has no PIN lock. Use Exit demo to end the session.")
     await revoke_session(db, payload, "locked")
@@ -240,8 +284,8 @@ async def record_activity(
     The 24-hour login limit is kept, so activity can never extend a session forever.
     """
     user, payload = auth_ctx
-    if payload.get("mode") == "demo":
-        return {"status": "active", "mode": "demo", "expires_at": payload["exp"]}
+    if payload.get("mode") in ("demo", "niyam_api"):
+        return {"status": "active", "mode": payload["mode"], "expires_at": payload["exp"]}
     sid = payload.get("sid")
     if not is_pin_unlocked(payload) or (sid and await redis_cache.get_json(_lock_key(sid))):
         raise HTTPException(status_code=status.HTTP_423_LOCKED, detail="Trading PIN required")
@@ -277,6 +321,7 @@ async def update_pin(
     user: User = Depends(require_pin_unlocked),
     db: AsyncSession = Depends(get_db),
 ):
+    require_portal_management(user)
     if not verify_secret(payload.current_pin, user.pin_hash):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -290,11 +335,12 @@ async def update_pin(
 @router.get("/me")
 async def get_me(user: User = Depends(require_pin_unlocked), db: AsyncSession = Depends(get_db)):
     demo = await db.get(DemoIdentity, user.id)
+    api_mode = getattr(user, "_auth_mode", "portal") == "niyam_api"
     return {
         "id": user.id,
-        "email": user.email,
-        "mobile": user.mobile,
-        "pin_timeout_minutes": get_settings().PIN_IDLE_TIMEOUT_MINUTES,
-        "mode": "demo" if demo else "portal",
+        "email": "Niyam API connection" if api_mode else user.email,
+        "mobile": None if api_mode else user.mobile,
+        "pin_timeout_minutes": 0 if api_mode else get_settings().PIN_IDLE_TIMEOUT_MINUTES,
+        "mode": "demo" if demo else "niyam_api" if api_mode else "portal",
         "expires_at_ms": demo.expires_at_ms if demo else None,
     }

@@ -14,7 +14,7 @@ os.environ.update(DATABASE_URL=f'sqlite+aiosqlite:///{runtime / "access.db"}',
 
 from app.main import app
 from app.services.scheduler import bot_scheduler
-from app.services.niyam_client import NiyamClient
+from app.services.niyam_client import NiyamClient, NiyamAPIError
 from app.services.redis_cache import InMemoryCacheBackend, redis_cache
 from tests.conftest import CONTRACTS
 
@@ -24,6 +24,10 @@ async def memory():
 redis_cache.connect=memory
 
 async def no_network(self,*args,**kwargs):
+    if args[:2] == ('GET', '/v1/positions/OPEN'):
+        if kwargs.get('api_key')=='browser-offline-key-123' and kwargs.get('api_secret')=='browser-offline-secret-123':
+            return []
+        raise NiyamAPIError(401, 'Invalid offline fixture credentials')
     raise AssertionError('Offline fixture forbids exchange network requests')
 NiyamClient._request=no_network
 

@@ -55,6 +55,11 @@ async def resolve_session(token, db):
         raise HTTPException(401, "Session mode does not match its identity")
     if demo and demo.expires_at_ms <= int(time.time() * 1000):
         raise HTTPException(401, "Demo expired. Start a new demo.")
+    if payload.get("mode") == "niyam_api":
+        from app.services.niyam_access import validate_connection_session
+        await validate_connection_session(db, payload, user)
+    elif payload.get("mode", "portal") not in ("portal", "demo"):
+        raise HTTPException(401, "Invalid session mode")
     return user, payload
 
 

@@ -3,46 +3,64 @@
   const $ = id => document.getElementById(id);
   if ($('authChoices')) {
     if($('demoStartingFunds')) $('demoStartingFunds').textContent='₹'+Number($('demoStartingFunds').dataset.value).toLocaleString('en-IN');
-    const connectionReturn='/accounts?connect=niyam';
-    const applyPortalMode=niyam=>{
-      window.authChoice=niyam?'niyam':'portal';
-      $('niyamConnectionNote').hidden=!niyam;
-      $('portalAuthTabs').hidden=niyam;
-      $('tabRegisterBtn').hidden=niyam;
-      $('registerForm').hidden=niyam;
+    const showAccess = mode => {
+      window.authChoice=mode;
+      $('authChoices').style.display=mode==='choices'?'block':'none';
+      $('portalAccess').style.display=mode==='portal'?'block':'none';
+      $('niyamAccess').style.display=mode==='niyam'?'block':'none';
+      $('portalAuthTabs').hidden=mode!=='portal';
+      $('tabRegisterBtn').hidden=mode!=='portal';
+      $('registerForm').hidden=mode!=='portal';
       switchAuthTab('login');
-    };
-    const showPortal = niyam => {
-      applyPortalMode(niyam);
-      $('authChoices').style.display = 'none';
-      $('portalAccess').style.display = 'block';
+      $('niyamConnectError').hidden=true;
       const url = new URL(location.href);
-      if (niyam) {
+      if (mode==='niyam') {
         url.searchParams.set('access','niyam');
-        url.searchParams.set('next',connectionReturn);
+        url.searchParams.delete('step');
+        if(url.searchParams.get('next')==='/accounts?connect=niyam')url.searchParams.delete('next');
       } else {
         url.searchParams.delete('access');
-        if(url.searchParams.get('next')===connectionReturn)url.searchParams.delete('next');
       }
       history.replaceState(null,'',url);
-      $('loginIdentifier').focus();
+      if(mode==='niyam')$('niyamApiKey').focus();
+      else if(mode==='portal'&&$('stepPin').style.display!=='block')$('loginIdentifier').focus();
     };
     const initialUrl=new URL(location.href);
-    if(initialUrl.searchParams.get('access')==='niyam'||initialUrl.searchParams.get('next')===connectionReturn){
-      if($('stepPin').style.display==='block')applyPortalMode(true);
-      else showPortal(true);
-    }
-    $('connectNiyam').addEventListener('click', () => showPortal(true));
-    $('operatorSignIn').addEventListener('click', () => showPortal(false));
-    $('backToChoices').addEventListener('click', async () => {
+    if(initialUrl.searchParams.get('access')==='niyam'||initialUrl.searchParams.get('next')==='/accounts?connect=niyam')showAccess('niyam');
+    $('connectNiyam').addEventListener('click', () => showAccess('niyam'));
+    $('operatorSignIn').addEventListener('click', () => showAccess('portal'));
+    const back=async()=>{
       await fetch('/api/auth/logout', { method:'POST' }).catch(() => {});
       document.querySelectorAll('input[type=password]').forEach(el => el.value='');
-      $('portalAccess').style.display='none'; $('authChoices').style.display='block';
       $('stepPin').style.display='none'; $('stepLogin').style.display='block';
-      const url=new URL(location.href);url.searchParams.delete('access');
-      if(url.searchParams.get('next')===connectionReturn)url.searchParams.delete('next');
-      history.replaceState(null,'',url);
+      showAccess('choices');
       $('connectNiyam').focus();
+    };
+    $('backToChoices').addEventListener('click',back);
+    $('backFromNiyam').addEventListener('click',back);
+    $('showNiyamServerIp').addEventListener('click',async()=>{
+      const btn=$('showNiyamServerIp');btn.disabled=true;
+      try{const res=await fetch('/api/auth/niyam/server-ip');const data=await res.json();
+        if(!res.ok)throw new Error(data.detail||'Could not look up the server IP.');
+        $('niyamServerIp').textContent=`Add this IP in Niyam API settings: ${data.ip}`;
+      }catch(err){$('niyamServerIp').textContent=err.message;}
+      finally{btn.disabled=false;}
+    });
+    $('niyamConnectForm').addEventListener('submit',async e=>{
+      e.preventDefault();
+      const btn=$('niyamConnectSubmit');
+      if(btn.disabled)return;
+      btn.disabled=true;btn.textContent='Verifying with Niyam…';$('niyamConnectError').hidden=true;
+      try{
+        const res=await fetch('/api/auth/niyam/connect',{method:'POST',headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({api_key:$('niyamApiKey').value.trim(),api_secret:$('niyamApiSecret').value.trim()})});
+        const data=await res.json();
+        if(!res.ok)throw new Error(typeof data.detail==='string'?data.detail:'Connection could not be verified. Check the API credentials and retry.');
+        localStorage.setItem('niyam_active_account_id',String(data.account_id));
+        localStorage.setItem('niyam_session_changed',String(Date.now()));
+        location.assign(nextPage() || data.redirect);
+      }catch(err){$('niyamConnectError').textContent=err.message;$('niyamConnectError').hidden=false;}
+      finally{$('niyamApiSecret').value='';btn.disabled=false;btn.textContent='Verify & connect';}
     });
     $('enterDemo').addEventListener('click', async () => {
       const btn=$('enterDemo'); btn.disabled=true; $('accessError').hidden=true;

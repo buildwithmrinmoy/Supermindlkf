@@ -125,6 +125,8 @@ python -m app.worker
 
 Do not run this worker alongside an already enabled ASGI scheduler. Multi-process deployments must use shared Redis with memory fallback disabled for distributed account locks. The heartbeat lets the UI report execution offline instead of implying that scheduled orders or exits are active. Quotes/schedules are limited by the existing server tick and exchange availability; they are not hard real-time fill guarantees.
 
+If the demo shows **Automatic execution is offline**, check the same scheduler setup: simulated orders still require a running scheduler. On Passenger, restart the web application after deploying so its first-request initialization connects to shared Redis, and run the dedicated worker with `BOT_SCHEDULER_ENABLED=true` and `REDIS_ALLOW_MEMORY_FALLBACK=false`. The web application must use the same Redis URL and database as the worker, with memory fallback disabled too. Allow a scheduler tick (five seconds by default), then refresh the strategy page. Saving settings alone does not start the worker. If Redis is required but unavailable, Passenger returns HTTP 503 and retries initialization instead of using isolated account locks.
+
 No worker was started against real accounts during development, and no live orders were placed.
 
 ## Verification

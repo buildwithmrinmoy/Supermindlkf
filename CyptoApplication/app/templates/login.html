@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Exo+2:ital,wght@0,700;1,700;1,800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/static/css/zerodha.css?v=11" />
-  <link rel="stylesheet" href="/static/css/access.css?v=1" />
+  <link rel="stylesheet" href="/static/css/access.css?v=2" />
 </head>
 <body>
   <div class="kite-auth-page auth-shell">
@@ -30,15 +30,27 @@
         <p class="access-intro">The same powerful workspace. Two clearly separate accounts.</p>
         <div class="access-choices">
           <button type="button" id="enterDemo" class="access-choice" {% if not demo_enabled | default(true) %}disabled{% endif %}><span class="access-icon" aria-hidden="true">◇</span><span class="access-tag">VIRTUAL FUNDS</span><strong>Try Demo</strong><span>Explore strategies with <span id="demoStartingFunds" data-value="{{ demo_starting_balance | default(100000) }}">virtual INR</span> in virtual funds. No Niyam account needed.</span><b>{{ 'Enter demo' if demo_enabled | default(true) else 'Demo unavailable' }} <span aria-hidden="true">→</span></b></button>
-          <button type="button" id="connectNiyam" class="access-choice access-real"><span class="access-icon" aria-hidden="true">⇄</span><span class="access-tag">YOUR EXCHANGE ACCOUNT</span><strong>Connect Niyam</strong><span>Use your own API keys through a secure portal account.</span><b>Connect account <span aria-hidden="true">→</span></b></button>
+          <button type="button" id="connectNiyam" class="access-choice access-real"><span class="access-icon" aria-hidden="true">⇄</span><span class="access-tag">YOUR EXCHANGE ACCOUNT</span><strong>Connect Niyam</strong><span>Enter your Niyam API key and secret. Verified directly with Niyam.</span><b>Connect account <span aria-hidden="true">→</span></b></button>
         </div>
         <p class="access-footnote">Demo uses public market prices when available and simulated orders. Niyam connection uses API keys; it is separate from Niyam password login.</p>
         <div id="accessError" class="access-error" role="alert" hidden></div>
         <button id="operatorSignIn" type="button" class="access-secondary">Already have a portal account? Sign in →</button>
       </section>
+      <section id="niyamAccess" style="display:none;" aria-labelledby="niyamAccessTitle">
+        <button type="button" id="backFromNiyam" class="access-back">← Choose access method</button>
+        <div class="access-eyebrow">SECURE EXCHANGE CONNECTION</div>
+        <h1 id="niyamAccessTitle">Connect your Niyam account</h1>
+        <p class="access-intro">Use the API key and secret from your Niyam API settings. No portal account or portal PIN needed.</p>
+        <form id="niyamConnectForm" autocomplete="off">
+          <div class="form-group"><label for="niyamApiKey" class="form-label">Niyam API key</label><input id="niyamApiKey" type="password" class="form-control" required minlength="8" maxlength="512" autocomplete="off" spellcheck="false" autocapitalize="none" placeholder="Paste your API key" /></div>
+          <div class="form-group"><label for="niyamApiSecret" class="form-label">Niyam API secret</label><input id="niyamApiSecret" type="password" class="form-control" required minlength="8" maxlength="512" autocomplete="off" spellcheck="false" autocapitalize="none" placeholder="Paste your API secret" /></div>
+          <div id="niyamConnectError" class="access-error" role="alert" hidden></div>
+          <button type="submit" id="niyamConnectSubmit" class="btn btn-kite btn-block">Verify &amp; connect</button>
+        </form>
+        <div class="access-notice connection-help"><strong>Where to find these</strong><p>Open API settings in your Niyam account, enable account-read access and allow this portal server's IP if required. These fields are for API credentials, not your Niyam email, password, PIN or OTP.</p><button id="showNiyamServerIp" type="button" class="btn btn-outline btn-sm">Show server IP for whitelist</button><p id="niyamServerIp" aria-live="polite"></p><p>Verification reads your open positions without placing an order. New connections start in Dry-Run. Live entries remain unavailable until exchange balance verification is supported.</p></div>
+      </section>
       <section id="portalAccess" style="display:{{ 'block' if step == 'pin' else 'none' }};" aria-label="Portal account access">
       <button type="button" id="backToChoices" class="access-back">← Choose access method</button>
-      <div id="niyamConnectionNote" class="access-notice" hidden><strong>Step 1 · Sign into this portal</strong><p>Next, connect or verify your Niyam API keys in My Account. The password and PIN here belong to this portal, not Niyam. Direct Niyam password/PIN login is not currently available.</p></div>
       <!-- Registration is separate from the sign-in-only Niyam connection flow. -->
       <div id="stepLogin" style="display: {{ 'none' if step == 'pin' else 'block' }};">
         <div id="portalAuthTabs" style="display:flex; border-bottom:1px solid #EEEEEE; margin-bottom:14px;">
@@ -160,7 +172,7 @@
         });
         const data = await res.json();
         if (!res.ok) {
-          loginError.textContent = data.detail || "Invalid credentials";
+          loginError.textContent = res.status === 401 ? "Portal email/mobile or password is incorrect. To connect Niyam, choose Connect Niyam and use your API key and secret." : data.detail || "Invalid credentials";
           return;
         }
         stepLogin.style.display = "none";
@@ -278,6 +290,6 @@
       stepLogin.style.display = "block";
     });
   </script>
-  <script src="/static/js/access.js?v=2"></script>
+  <script src="/static/js/access.js?v=3"></script>
 </body>
 </html>

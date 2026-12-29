@@ -25,7 +25,7 @@ class CreateMissingTables:
     """Adds missing database tables on a worker's first request.
 
     a2wsgi never sends ASGI startup events, so the lifespan in app.main does not run
-    under Passenger. Only tables are created here. The bot scheduler is deliberately
+    under Passenger. Tables and the shared cache are initialized here. The bot scheduler is deliberately
     not started: Passenger may run several workers, and each would trade on its own.
     """
 
@@ -35,8 +35,31 @@ class CreateMissingTables:
         self._done = False
         self._next_try = 0.0
         self._lock = asyncio.Lock()
+        self._cache_ready = False
+        self._cache_next_try = 0.0
 
     async def __call__(self, scope, receive, send):
+        # The worker publishes its heartbeat and account locks through Redis.
+        # Without this connection Passenger silently uses process-local memory.
+        if not self._cache_ready:
+            async with self._lock:
+                if not self._cache_ready and time.monotonic() >= self._cache_next_try:
+                    from app.services.redis_cache import redis_cache
+
+                    try:
+                        await redis_cache.connect()
+                        self._cache_ready = True
+                    except Exception:
+                        logger.exception("Could not connect to the shared cache; will retry")
+                        self._cache_next_try = time.monotonic() + self.retry_seconds
+            if not self._cache_ready:
+                from starlette.responses import JSONResponse
+
+                await JSONResponse(
+                    {"detail": "Trading service cache is unavailable. Please try again shortly."},
+                    status_code=503,
+                )(scope, receive, send)
+                return
         if not self._done and time.monotonic() >= self._next_try:
             async with self._lock:
                 if not self._done and time.monotonic() >= self._next_try:
@@ -45,9 +68,14 @@ class CreateMissingTables:
 
     async def _create(self) -> None:
         from app import database
+        from app.services.seed import bootstrap_initial_data
 
         try:
             await database.init_db()
+            # Passenger skips FastAPI's lifespan, including operator bootstrap.
+            # The bootstrap only seeds an empty database; existing credentials stay intact.
+            async with database.AsyncSessionLocal() as db:
+                await bootstrap_initial_data(db)
             self._done = True
         except Exception:
             # Another worker may have created the table first, or the database is down.

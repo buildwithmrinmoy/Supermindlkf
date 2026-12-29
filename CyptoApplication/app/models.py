@@ -87,6 +87,15 @@ class DemoIdentity(Base):
     created_at_ms: Mapped[int] = mapped_column(BigInteger)
 
 
+class NiyamConnectionIdentity(Base):
+    """A verified credential pair grants access to exactly one trading connection."""
+    __tablename__ = "niyam_connection_identities"
+    fingerprint: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    account_id: Mapped[int] = mapped_column(ForeignKey("trading_accounts.id", ondelete="CASCADE"), unique=True)
+    verified_at: Mapped[int] = mapped_column(BigInteger)
+
+
 class RevokedSession(Base):
     __tablename__ = "revoked_sessions"
     session_id: Mapped[str] = mapped_column(String(64), primary_key=True)

@@ -2,6 +2,8 @@
 
 Status: approved by the user, including the API-key fallback, followed by authorization to push the completed work for deployment. The supported Demo and API-key connection scope is implemented. Direct provider password/PIN login and authoritative live balance integration remain unavailable pending official integration contracts. See `dual-access-guide.md` for the delivered behavior and capability matrix. The original proposal below is retained as design history.
 
+December 28 follow-up: the user reported a 401 caused by the local portal-password gate inside Connect Niyam. The corrected flow verifies API key/secret possession directly with Niyam and grants a bounded session for one connection, without collecting provider passwords, using a portal PIN, or offering registration in this flow. Existing portal password/PIN sign-in remains separate. Exact existing-credential matches, single-account enforcement, credential binding, revalidation, and portal-management restrictions replace the earlier fallback's mandatory local sign-in. See the guide and `tests/test_niyam_access.py` for the delivered constraints.
+
 ## Intended experience
 
 The login screen offers two clear choices:

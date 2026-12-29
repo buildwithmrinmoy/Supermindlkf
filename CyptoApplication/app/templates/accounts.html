@@ -2,7 +2,7 @@
 {% block title %}My Account · SuperMind LKF{% endblock %}
 
 {% block content %}
-<div class="connection-banner"><strong>Niyam API connection</strong><p>Connect your own API key and secret. Your portal password/PIN is separate from Niyam authentication. Use Test API to verify signed account access without placing an order.</p><p>Private positions and fills are supported. Direct Niyam password/PIN login and authoritative balance APIs have not been verified, so live entries remain unavailable. Existing positions, authorized exits and Dry-Run remain accessible.</p></div>
+<div class="connection-banner"><strong>Niyam API connection</strong><p>{% if api_connection_mode %}Connected using credentials verified by Niyam. To use a different API key, sign out and choose Connect Niyam again. Your session lasts up to two hours.{% else %}Connect your own API key and secret. Your portal password/PIN is separate from Niyam authentication.{% endif %} Use Test API to verify signed account access without placing an order.</p><p>Private positions and fills are supported. Direct Niyam password/PIN login and authoritative balance APIs have not been verified, so live entries remain unavailable. Existing positions, authorized exits and Dry-Run remain accessible.</p></div>
 <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; border-bottom:1px solid #E5E5E5; padding-bottom:12px; margin-bottom:16px;">
   <div>
     <h1 style="margin:0; font-size:18px; font-weight:500; color:#444444;">My Trading Account</h1>
@@ -94,6 +94,11 @@
     document.getElementById("newApiSecret").value = "";
     document.getElementById("newApiKey").required = !isEdit;
     document.getElementById("newApiSecret").required = !isEdit;
+    const apiSession=document.body.dataset.sessionMode==='niyam_api';
+    document.getElementById("newApiKey").disabled=apiSession;
+    document.getElementById("newApiSecret").disabled=apiSession;
+    document.getElementById("newApiKey").closest('.form-group').hidden=apiSession;
+    document.getElementById("newApiSecret").closest('.form-group').hidden=apiSession;
     document.getElementById("keyOptionalHint").style.display = isEdit ? "inline" : "none";
     document.getElementById("secretOptionalHint").style.display = isEdit ? "inline" : "none";
     document.getElementById("newBalance").value = isEdit ? acct.cached_balance_usdt : 0;
@@ -107,7 +112,7 @@
     const accounts = await NiyamPortal.loadAccounts();
     currentAccounts = accounts;
     const addBtn = document.getElementById("addAccountBtn");
-    if (addBtn) addBtn.style.display = accounts.length === 0 ? "inline-flex" : "none";
+    if (addBtn) addBtn.style.display = accounts.length === 0 && document.body.dataset.sessionMode!=='niyam_api' ? "inline-flex" : "none";
 
     const tbody = document.getElementById("accountsTableBody");
     if (!accounts.length) {
@@ -133,7 +138,7 @@
           <td style="text-align:right; white-space:nowrap;">
             <button class="btn btn-outline btn-sm" onclick="editAcct(${a.id})">Edit</button>
             <button class="btn btn-outline btn-sm" onclick="testConn(${a.id}, this)">Test API</button>
-            <button class="btn btn-outline btn-sm" onclick="deleteAcct(${a.id})">Delete</button>
+            ${a.mode==='niyam_api'?'':`<button class="btn btn-outline btn-sm" onclick="deleteAcct(${a.id})">Delete</button>`}
           </td>
         </tr>`;
       })

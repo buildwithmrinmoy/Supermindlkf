@@ -21,6 +21,7 @@ from app.services.scheduler import bot_scheduler
 from app.services.signal_explainer import reason_text
 from app.services.trading_errors import EXCHANGE_FAILURES, to_http_error
 from app.services.niyam_client import position_symbol
+from app.services.niyam_access import require_portal_management
 
 router = APIRouter(prefix="/api/accounts", tags=["accounts"])
 
@@ -96,7 +97,7 @@ async def list_accounts(
     )
     rows = (await db.execute(stmt)).scalars().all()
     demo = await db.get(DemoIdentity, user.id)
-    return {"accounts": [{**_serialize_account(a), "mode": "demo" if demo else "portal"} for a in rows], "count": len(rows)}
+    return {"accounts": [{**_serialize_account(a), "mode": "demo" if demo else getattr(user, "_auth_mode", "portal")} for a in rows], "count": len(rows)}
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
@@ -105,6 +106,7 @@ async def create_account(
     user: User = Depends(require_pin_unlocked),
     db: AsyncSession = Depends(get_db),
 ):
+    require_portal_management(user)
     if await db.get(DemoIdentity, user.id):
         raise HTTPException(403, "Demo accounts cannot attach exchange credentials.")
     count_res = await db.execute(
@@ -165,6 +167,8 @@ async def update_account(
 
     if await db.get(DemoIdentity, user.id):
         raise HTTPException(403, "Use Reset Demo to change virtual funds. Demo credentials cannot be edited.")
+    if payload.api_key is not None or payload.api_secret is not None:
+        require_portal_management(user)
     if acct.bot_config and not acct.bot_config.dry_run and payload.cached_balance_usdt is not None:
         raise HTTPException(403, "Live funds must come from Niyam. Manual balance edits are available only for simulation.")
 
@@ -190,6 +194,7 @@ async def delete_account(
     user: User = Depends(require_pin_unlocked),
     db: AsyncSession = Depends(get_db),
 ):
+    require_portal_management(user)
     if await db.get(DemoIdentity, user.id):
         raise HTTPException(403, "Use Exit demo or Reset Demo.")
     acct = (

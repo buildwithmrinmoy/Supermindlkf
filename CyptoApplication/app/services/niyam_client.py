@@ -207,6 +207,18 @@ class NiyamClient:
 
     # -------- Signed Account & Trading Endpoints --------
 
+    async def verify_credentials(self, api_key: str, api_secret: str) -> None:
+        """A signed, read-only request with strict response validation for sign-in."""
+        data = await self._request("GET", "/v1/positions/OPEN",
+            params={"timestamp": self.epoch_ms()}, api_key=api_key, api_secret=api_secret)
+        rows = data
+        if isinstance(data, dict):
+            if data.get("success") is False or data.get("error"):
+                raise NiyamAPIError(502, "Unexpected credential verification response")
+            rows = data.get("data") if "data" in data else data.get("positions")
+        if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
+            raise NiyamAPIError(502, "Unexpected credential verification response")
+
     async def get_open_positions(
         self, api_key: str, api_secret: str
     ) -> List[Dict[str, Any]]:

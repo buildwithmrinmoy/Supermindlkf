@@ -68,6 +68,7 @@ def create_session_token(
     expires_at: Optional[int] = None,
     session_id: Optional[str] = None,
     mode: str = "portal",
+    connection: Optional[str] = None,
 ) -> str:
     """`pin_verified_at` is the last confirmed activity; `expires_at` is the hard login limit."""
     settings = get_settings()
@@ -81,6 +82,8 @@ def create_session_token(
         "sid": session_id or secrets.token_hex(8),
         "mode": mode,
     }
+    if connection:
+        payload["connection"] = connection
     return jwt.encode(payload, settings.JWT_SECRET_KEY, algorithm="HS256")
 
 
@@ -94,7 +97,7 @@ def decode_session_token(token: str) -> Optional[dict[str, Any]]:
 
 def is_pin_unlocked(payload: dict[str, Any]) -> bool:
     """True while the PIN was entered and the user has been active recently enough."""
-    if payload.get("mode") == "demo":
+    if payload.get("mode") in ("demo", "niyam_api"):
         return int(payload.get("exp", 0)) > int(time.time())
     if not payload.get("pin_verified"):
         return False

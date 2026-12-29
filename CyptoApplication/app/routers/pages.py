@@ -45,6 +45,7 @@ async def _render_protected(
             url=f"/login?step={mode}&next={quote(target, safe='')}", status_code=302
         )
     demo = payload.get("mode") == "demo"
+    api_mode = payload.get("mode") == "niyam_api"
     if demo and template_name == "accounts.html":
         template_name = "demo_account.html"
     return templates.TemplateResponse(
@@ -52,8 +53,9 @@ async def _render_protected(
         name=template_name,
         context={
             "active_tab": active_tab,
-            "pin_idle_seconds": 0 if demo else get_settings().PIN_IDLE_TIMEOUT_MINUTES * 60,
+            "pin_idle_seconds": 0 if demo or api_mode else get_settings().PIN_IDLE_TIMEOUT_MINUTES * 60,
             "demo_mode": demo,
+            "api_connection_mode": api_mode,
             "demo_expires_at_ms": payload.get("exp", 0) * 1000 if demo else 0,
         },
     )
@@ -68,7 +70,8 @@ async def login_page(
     auth_state, _ = await _session_state(niyam_session)
     if auth_state == "unlocked":
         return RedirectResponse(url="/", status_code=302)
-    effective_step = "pin" if auth_state == "pin_required" else step
+    # Old Connect Niyam bookmarks included step=pin even without a portal session.
+    effective_step = "pin" if auth_state == "pin_required" and request.query_params.get("access") != "niyam" else "login"
     return templates.TemplateResponse(
         request=request,
         name="login.html",

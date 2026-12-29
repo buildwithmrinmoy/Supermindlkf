@@ -4,5 +4,6 @@ CAPABILITIES = {
     "provider_pin": False, "provider_oauth": False, "provider_identity": False,
     "live_balance": False, "live_entry_ready": False, "private_positions": True,
     "trade_history": True, "market_data": True,
-    "detail": "Official third-party password/PIN login and balance APIs have not been verified. Connect with API keys through your portal account; live entries remain unavailable until authoritative balance integration is verified.",
+    "api_key_sign_in": True,
+    "detail": "Connect directly with a Niyam-verified API key and secret. Official third-party password/PIN login and balance APIs have not been verified; live entries remain unavailable until authoritative balance integration is verified.",
 }

@@ -7,6 +7,11 @@ class LoginRequest(BaseModel):
     password: str = Field(..., min_length=4, max_length=128)
 
 
+class NiyamConnectRequest(BaseModel):
+    api_key: str = Field(..., min_length=8, max_length=512, repr=False)
+    api_secret: str = Field(..., min_length=8, max_length=512, repr=False)
+
+
 class RegisterRequest(BaseModel):
     email: str = Field(..., min_length=5, max_length=255)
     mobile: Optional[str] = Field(default=None, min_length=8, max_length=32)
