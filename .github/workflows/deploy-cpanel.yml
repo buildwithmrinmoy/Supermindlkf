@@ -71,4 +71,38 @@ jobs:
           mkdir -p tmp
           touch tmp/restart.txt
           echo "Deployed $(git rev-parse --short HEAD) and triggered Passenger restart."
+
+          # Passenger never runs the ASGI scheduler. Keep one dedicated worker
+          # for this app; flock prevents repeated deployments from duplicating it.
+          if [ -z "$PIP_BIN" ] || [ ! -x "$(dirname "$PIP_BIN")/python" ]; then
+            echo "Cannot start trading worker: CPANEL_PIP_BIN must identify the app virtualenv."
+            exit 1
+          fi
+          command -v flock >/dev/null
+          PYTHON_BIN="$(dirname "$PIP_BIN")/python"
+          nohup flock -n "$PWD/tmp/trading-worker.lock" \
+            env REDIS_ALLOW_MEMORY_FALLBACK=false BOT_SCHEDULER_ENABLED=true \
+            "$PYTHON_BIN" -m app.worker >> "$PWD/tmp/trading-worker.log" 2>&1 < /dev/null &
+
+          # Read-only readiness check: never place an order to test execution.
+          REDIS_ALLOW_MEMORY_FALLBACK=false "$PYTHON_BIN" - <<'PY'
+          import asyncio
+          import time
+          from app.services.redis_cache import redis_cache
+
+          async def ready():
+              await redis_cache.connect()
+              try:
+                  for _ in range(8):
+                      heartbeat = await redis_cache.get_json("workspace:heartbeat")
+                      if heartbeat and 0 <= time.time() * 1000 - heartbeat.get("time", 0) < 15000:
+                          print("Trading worker heartbeat verified through shared Redis.")
+                          return
+                      await asyncio.sleep(3)
+                  raise RuntimeError("Trading worker is offline; inspect tmp/trading-worker.log on cPanel.")
+              finally:
+                  await redis_cache.close()
+
+          asyncio.run(ready())
+          PY
           EOF

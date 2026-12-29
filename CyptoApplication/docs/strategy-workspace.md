@@ -129,6 +129,8 @@ If the demo shows **Automatic execution is offline**, check the same scheduler s
 
 No worker was started against real accounts during development, and no live orders were placed.
 
+The cPanel deployment workflow starts one dedicated worker using the virtualenv identified by `CPANEL_PIP_BIN`. It requires shared Redis, uses a host file lock to prevent duplicate launches, and checks the Redis heartbeat before reporting deployment success. Inspect `tmp/trading-worker.log` on the server if readiness fails. cPanel may terminate background processes; this launch does not provide process supervision or a 24/7 guarantee. VPS migration should use a supervised worker. The worker covers enabled strategies across portal and demo accounts; a deployment never enables a strategy by itself.
+
 ## Verification
 
 - `python -m pytest -q -p no:cacheprovider --basetemp=.test-tmp-strategy`
