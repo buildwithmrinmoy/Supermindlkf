@@ -99,3 +99,47 @@ app.include_router(ws.router)
 async def health_check():
     redis_status = await redis_cache.health()
     return {"status": "ok", "redis": redis_status}
+
+
+@app.get("/ready")
+async def readiness_check():
+    """Read-only readiness; never includes private connection strings or errors."""
+    import time
+    from sqlalchemy import text
+
+    current = get_settings()
+    database_status = "error"
+    try:
+        async with AsyncSessionLocal() as db:
+            await db.execute(text("SELECT 1"))
+        database_status = "connected"
+    except Exception:
+        pass
+    cache_status = {"status": "error", "backend": "unknown"}
+    try:
+        cache_status = await redis_cache.health()
+    except Exception:
+        pass
+    cache_ok = cache_status.get("status") == "connected"
+    if not current.REDIS_ALLOW_MEMORY_FALLBACK:
+        cache_ok = cache_ok and cache_status.get("backend") == "redis"
+    scheduler_status = "disabled"
+    scheduler_ok = True
+    if current.BOT_SCHEDULER_ENABLED:
+        scheduler_status = "stale"
+        scheduler_ok = False
+        try:
+            heartbeat = await redis_cache.get_json("workspace:heartbeat")
+            age = time.time() * 1000 - float((heartbeat or {}).get("time", 0))
+            scheduler_ok = bot_scheduler._running and 0 <= age < max(30000, current.BOT_TICK_INTERVAL_SECONDS * 3000)
+            if scheduler_ok:
+                scheduler_status = "running"
+        except Exception:
+            pass
+    ready = database_status == "connected" and cache_ok and scheduler_ok
+    return JSONResponse(status_code=200 if ready else 503, content={
+        "status": "ready" if ready else "degraded", "database": database_status,
+        "redis": {"status": "connected" if cache_ok else "error",
+                  "backend": cache_status.get("backend", "unknown")},
+        "scheduler": scheduler_status,
+    })
